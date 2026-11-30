@@ -1,0 +1,142 @@
+{
+  "skills": [
+    {
+      "name": "Quote store and totals",
+      "tool": "Node.js module (quotes/store.js) reusing public/calc.js",
+      "priority": "P0",
+      "skill_id": "SKILL_001",
+      "testcases": [],
+      "capability": "Provides an in-memory quote store module that creates, reads and edits draft quotes with server-computed integer-cent totals, sequential ids and the open-quote limit.",
+      "dependencies": [],
+      "prompt_template": "You are implementing the in-memory quote domain module for an Express/Node app with no database. Reuse the existing calc.js parsers, validation messages, integer-cent discount calculation and formatter; never recompute the discount rule or accept a client-sent total. Implement create and edit of drafts, sequential ids Q-0001.. never reused, owner-only edit, locked-quote and 20-open-quote rules, returning typed errors carrying the HTTP status and exact message. Cover with node:test unit tests.",
+      "acceptance_criteria": [
+        "Creating a quote with price '120.00' and quantity '1' stores subtotal 12000, discount 1200, total 10800 in integer cents",
+        "A total field supplied by the caller is ignored and the stored total is computed by the server",
+        "The first three created quotes get ids Q-0001, Q-0002, Q-0003 and an id is never reused after a quote is withdrawn",
+        "Invalid price or quantity produces an error with status 422 whose message equals the first calc.js validation message",
+        "Creating a 21st quote while the owner has 20 draft/submitted quotes fails with status 409 and message 'Open quote limit reached (20).'; approved, rejected or withdrawn quotes do not count",
+        "Editing a quote whose status is not draft fails with 409 'Quote is locked.' and editing someone else's draft fails with 403",
+        "A new quote has status 'draft'",
+        "The store module uses calc.js exports and does not contain its own 10% / 10000-cent discount constants"
+      ]
+    },
+    {
+      "name": "Lifecycle, approval and audit",
+      "tool": "Node.js module (quotes/workflow.js) with node:test",
+      "priority": "P0",
+      "skill_id": "SKILL_002",
+      "testcases": [],
+      "capability": "Implements quote state transitions, auto-approval threshold, manager decisions, rejection reason validation, 7-day lazy expiry and an append-only audit log.",
+      "dependencies": [
+        "SKILL_001"
+      ],
+      "prompt_template": "You are implementing the quote state machine on top of the in-memory quote store. Allow exactly draft->submitted, submitted->approved, submitted->rejected, submitted->withdrawn; everything else throws a 409 error 'Invalid transition from <from> to <to>.'. On submit, compare the post-discount total (never the subtotal) to 50000 cents: >= goes to submitted, below auto-approves with a second audit entry by actor 'system'. Evaluate 7-day expiry lazily on read/act using an injectable clock, enforce owner-only submit/withdraw, manager-only decisions that cannot target own quotes, and a trimmed 10-200 char rejection reason; append every change to an append-only audit list.",
+      "acceptance_criteria": [
+        "Submitting a draft with total 49999 cents results in status 'approved' and two audit entries: draft->submitted by the owner and submitted->approved by actor 'system'",
+        "Submitting a draft with total exactly 50000 cents results in status 'submitted' with one audit entry",
+        "A quote with subtotal >= 50000 but discounted total < 50000 (e.g. subtotal 52000? no: 10% off gives 46800) is auto-approved, proving the total is compared and not the subtotal",
+        "Transitions approved->submitted, rejected->approved, withdrawn->submitted and draft->approved each throw status 409 'Invalid transition from <from> to <to>.'",
+        "A non-owner submitting or withdrawing gets 403; a shopper approving gets 403 'Only a manager can do that.'; a manager approving their own quote gets 403 'You cannot decide your own quote.'",
+        "Rejecting with a reason of 9 characters, 201 characters, only whitespace, or missing returns 422 'Reason must be 10 to 200 characters.' and the quote stays submitted",
+        "A valid rejection stores the trimmed reason on the rejection audit entry and only that entry has a reason field",
+        "With the injected clock advanced 7 days past submission, approve and reject fail with 409 'Quote has expired.', the quote reads as expired, and the owner can still withdraw it",
+        "Audit entries contain exactly quoteId, from, to, actor, at (ISO string) plus reason only for rejections, are returned oldest first, and the module exposes no function to modify or delete an entry"
+      ]
+    },
+    {
+      "name": "Quotes JSON API routes",
+      "tool": "Express router (/api/quotes) with node:test and HTTP requests",
+      "priority": "P0",
+      "skill_id": "SKILL_003",
+      "testcases": [],
+      "capability": "Exposes the quote workflow as an Express JSON API with header-based roles and consistent error responses, with integration tests.",
+      "dependencies": [
+        "SKILL_002"
+      ],
+      "prompt_template": "You are adding a JSON API router to the existing Express server, mounted without breaking static serving or security headers. Authenticate each call from the X-User and X-Role headers (shopper or manager) with no login; a missing or unknown role returns 403 {\"error\":\"Forbidden.\"}. Provide create, list, get, edit, submit, withdraw, approve, reject and GET /api/quotes/:id/audit endpoints that delegate to the workflow module, and map every domain error to its status (403/404/409/422) with a body containing exactly one field, error. Write node:test integration tests against the running app.",
+      "acceptance_criteria": [
+        "A request with no X-Role header or X-Role 'admin' returns 403 with body exactly {\"error\":\"Forbidden.\"}",
+        "GET /api/quotes/Q-9999 returns 404 {\"error\":\"Quote not found.\"}",
+        "POST /api/quotes with price and quantity as a shopper returns 201 with id Q-0001, status 'draft' and server-computed subtotal, discount and total",
+        "POST /api/quotes with an invalid price returns 422 with a body whose only key is 'error'",
+        "A shopper POSTing approve returns 403 'Only a manager can do that.'; a manager approving their own quote returns 403 'You cannot decide your own quote.'",
+        "Submitting an already approved quote returns 409 {\"error\":\"Invalid transition from approved to submitted.\"}",
+        "Rejecting with a short reason returns 422 {\"error\":\"Reason must be 10 to 200 characters.\"} and a following GET shows status 'submitted'",
+        "GET /api/quotes/:id/audit returns the entries oldest first and there is no PUT/PATCH/DELETE route for audit entries (returns 404)",
+        "Static files from public/ and the existing security headers still work after the router is mounted"
+      ]
+    },
+    {
+      "name": "Quotes screen and save",
+      "tool": "Vanilla JS DOM, fetch against /api/quotes, jsdom tests",
+      "priority": "P0",
+      "skill_id": "SKILL_004",
+      "testcases": [],
+      "capability": "Adds a quotes section to the existing page with a user/role picker, a Save as quote action after a successful calculation and a quote list with grouped money amounts.",
+      "dependencies": [
+        "SKILL_003"
+      ],
+      "prompt_template": "You are extending the existing single-page calculator UI with a quotes section reachable from the calculator view, without changing current calculator behaviour. Add a user picker (name plus shopper/manager role) that sets X-User and X-Role on every fetch, a 'Save as quote' button enabled only after a successful calculation that creates a draft through the API, and a list showing each quote's id, status as visible text, total and submission time. Reuse the calc.js formatter with thousands grouping for money and the app's existing design tokens: flat card, the same spacing scale, typography, button and form styles, mobile-first with no horizontal scroll, status never conveyed by colour alone, and keyboard-operable controls with visible focus.",
+      "acceptance_criteria": [
+        "Opening the app shows a Quotes section reachable from the calculator view with a user picker offering shopper and manager roles",
+        "After a successful calculation, clicking 'Save as quote' makes the new quote appear in the list with id Q-0001, status text 'Draft' and its total",
+        "A failed calculation leaves 'Save as quote' unavailable and sends no request",
+        "Switching the user picker causes subsequent requests to carry the new X-User and X-Role headers",
+        "A total of 1234.50 renders in the list as '1,234.50' using the calc.js formatter",
+        "Each list row shows status as text, not only by colour",
+        "The quotes section uses the same CSS custom properties and spacing as the calculator card and introduces no horizontal scroll at 360px width",
+        "Existing calculator tests still pass unchanged"
+      ]
+    },
+    {
+      "name": "Quote actions and decisions UI",
+      "tool": "Vanilla JS DOM, fetch against /api/quotes, jsdom tests",
+      "priority": "P0",
+      "skill_id": "SKILL_005",
+      "testcases": [],
+      "capability": "Adds per-quote Submit, Withdraw, Approve and Reject actions to the quotes screen with role/ownership/expiry gating, the reject reason form and the Expired label.",
+      "dependencies": [
+        "SKILL_004"
+      ],
+      "prompt_template": "You are extending the quotes list with workflow actions. Show Submit and Withdraw only to the owner when valid, show Approve and Reject only for a manager on a submitted, non-expired quote they do not own, and show the label 'Expired' (text) on expired quotes while still letting the owner withdraw. Reject opens a small form whose API error text (exactly 'Reason must be 10 to 200 characters.') is displayed beneath the field with aria-invalid and aria-describedby, leaving the quote submitted. Match the existing UI: flat card, shared spacing scale, primary and secondary outlined buttons, consistent field error styling, mobile-first without horizontal scroll, and visible focus rings.",
+      "acceptance_criteria": [
+        "A manager viewing another user's submitted, unexpired quote sees Approve and Reject buttons; a shopper does not",
+        "A manager viewing their own submitted quote sees no Approve or Reject buttons",
+        "An expired submitted quote shows the text 'Expired', has no Approve or Reject buttons, and still shows Withdraw for the owner",
+        "Clicking Submit on a draft with total below 500.00 updates the row to status text 'Approved'",
+        "Submitting a reject form with a 5-character reason shows 'Reason must be 10 to 200 characters.' below the field and the quote row still reads 'Submitted'",
+        "Rejecting with a valid reason updates the row to status text 'Rejected'",
+        "In the running app, switching the picker to a manager and approving a submitted quote created by a shopper changes its status to Approved",
+        "Action buttons are native buttons reachable by keyboard and use the same button styles as Calculate and Clear"
+      ]
+    },
+    {
+      "name": "Quote audit detail view",
+      "tool": "Vanilla JS DOM, GET /api/quotes/:id/audit, jsdom tests",
+      "priority": "P1",
+      "skill_id": "SKILL_006",
+      "testcases": [],
+      "capability": "Adds a quote detail view listing the quote's audit entries oldest first with actor, transition, time and rejection reason.",
+      "dependencies": [
+        "SKILL_005"
+      ],
+      "prompt_template": "You are adding a detail view reachable from each quote row in the quotes screen. Fetch GET /api/quotes/:id/audit and render entries oldest first as a semantic list showing actor, 'from -> to' transition as text and time, plus the reason for a rejection. Follow the existing look: flat card, shared spacing scale and typography tokens, mobile-first with no horizontal scroll, keyboard-reachable open and close controls with visible focus.",
+      "acceptance_criteria": [
+        "Clicking a quote row's details control shows its audit entries without leaving the page",
+        "An auto-approved quote shows 'draft -> submitted' followed by 'submitted -> approved' with actor 'system' on the second entry",
+        "A rejected quote's audit entry displays the stored reason text",
+        "Entries are rendered in oldest-first order matching the API response",
+        "The detail view can be opened and closed using only the keyboard"
+      ]
+    }
+  ],
+  "metadata": {
+    "epic_key": "CQA-38",
+    "prd_title": "PRD - TestClaudeQA [testclaudeqa]",
+    "generated": "2026-11-30T10:13:47.014733Z",
+    "total": 6,
+    "p0_count": 5,
+    "p1_count": 1,
+    "p2_count": 0
+  }
+}
