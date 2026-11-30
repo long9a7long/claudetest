@@ -348,7 +348,7 @@ test('public/index.html has no inline <script> bodies, inline styles or <style> 
   }
 });
 
-test('server.js has no body-parser/session/cookie middleware or extra routes, and requires only express/path/builtins', () => {
+test('server.js has no session/cookie middleware, no direct body-parsing routes, and requires only express/path/local quotes router/builtins', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.doesNotMatch(src, /app\.post\s*\(/);
   assert.doesNotMatch(src, /app\.put\s*\(/);
@@ -362,7 +362,7 @@ test('server.js has no body-parser/session/cookie middleware or extra routes, an
   for (const mod of requireCalls) {
     const normalized = mod.replace(/^node:/, '');
     assert.ok(
-      normalized === 'express' || normalized === 'path' || builtins.has(normalized),
+      normalized === 'express' || normalized === 'path' || normalized === './quotes/routes.js' || builtins.has(normalized),
       `unexpected require target: ${mod}`
     );
   }
