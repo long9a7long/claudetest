@@ -92,6 +92,8 @@
     var rejectForms = {};
     var focusQuoteIdAfterRender = null;
     var focusRejectButtonAfterRender = null;
+    var focusAuditButtonAfterRender = null;
+    var auditPanels = {};
 
     function currentActor() {
       return USER_ROLE_MAP[select.value] || USER_ROLE_MAP.shopper;
@@ -182,6 +184,9 @@
           delete rejectForms[quote.id];
           setStatus('Quote ' + quote.id + ' ' + statusLabel(displayStatus(updated)).toLowerCase() + '.');
           focusQuoteIdAfterRender = quote.id;
+          if (auditPanels[quote.id]) {
+            loadAuditEntries(quote);
+          }
           return { ok: true, quote: updated };
         })
         .catch(function (err) {
@@ -287,6 +292,185 @@
       return { element: wrap, focusField: textarea };
     }
 
+    function closeAuditPanel(quote, focusButton) {
+      delete auditPanels[quote.id];
+      if (focusButton) {
+        focusRejectButtonAfterRender = null;
+        focusAuditButtonAfterRender = quote.id;
+      }
+      render();
+    }
+
+    function loadAuditEntries(quote) {
+      var headers = authHeaders();
+      return fetchFn('/api/quotes/' + quote.id + '/audit', { headers: headers })
+        .then(function (res) {
+          return res.json().then(function (body) {
+            if (!res.ok) {
+              throw new Error((body && body.error) || 'Failed to load audit entries.');
+            }
+            return body;
+          });
+        })
+        .then(function (body) {
+          var state = auditPanels[quote.id];
+          if (!state) {
+            return;
+          }
+          state.loading = false;
+          state.error = '';
+          state.entries = (body && body.entries) || [];
+          preserveDetailsFocus(quote);
+          render();
+        })
+        .catch(function (err) {
+          var state = auditPanels[quote.id];
+          if (!state) {
+            return;
+          }
+          state.loading = false;
+          state.error = err.message;
+          preserveDetailsFocus(quote);
+          render();
+        });
+    }
+
+    function preserveDetailsFocus(quote) {
+      var active = doc.activeElement;
+      if (active && active.id === 'quote-details-' + quote.id) {
+        focusAuditButtonAfterRender = quote.id;
+      }
+    }
+
+    function openAuditPanel(quote) {
+      auditPanels[quote.id] = { loading: true, error: '', entries: [] };
+      focusAuditButtonAfterRender = quote.id;
+      render();
+      loadAuditEntries(quote);
+    }
+
+    function toggleAuditPanel(quote) {
+      var state = auditPanels[quote.id];
+      if (state && state.error) {
+        state.loading = true;
+        state.error = '';
+        focusAuditButtonAfterRender = quote.id;
+        render();
+        loadAuditEntries(quote);
+      } else if (state) {
+        closeAuditPanel(quote, true);
+      } else {
+        openAuditPanel(quote);
+      }
+    }
+
+    function formatTransition(entry) {
+      return (entry.from || '?') + ' -> ' + (entry.to || '?');
+    }
+
+    function buildAuditEntry(entry) {
+      var li = doc.createElement('li');
+      li.className = 'audit-entry';
+
+      var transition = doc.createElement('p');
+      transition.className = 'audit-transition';
+      transition.textContent = formatTransition(entry);
+      li.appendChild(transition);
+
+      var meta = doc.createElement('p');
+      meta.className = 'audit-meta';
+      var actorSpan = doc.createElement('span');
+      actorSpan.className = 'audit-actor';
+      actorSpan.textContent = entry.actor;
+      meta.appendChild(actorSpan);
+      if (entry.at) {
+        var time = doc.createElement('time');
+        time.setAttribute('datetime', entry.at);
+        time.textContent = new Date(entry.at).toLocaleString();
+        meta.appendChild(doc.createTextNode(' — '));
+        meta.appendChild(time);
+      }
+      li.appendChild(meta);
+
+      if (entry.reason) {
+        var reason = doc.createElement('p');
+        reason.className = 'audit-reason';
+        reason.textContent = 'Reason: ' + entry.reason;
+        li.appendChild(reason);
+      }
+
+      return li;
+    }
+
+    function buildAuditPanel(quote) {
+      var state = auditPanels[quote.id];
+      var panelId = 'audit-panel-' + quote.id;
+      var panel = doc.createElement('div');
+      panel.id = panelId;
+      panel.className = 'audit-panel';
+      panel.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') {
+          closeAuditPanel(quote, true);
+        }
+      });
+
+      if (state.loading) {
+        var loading = doc.createElement('p');
+        loading.className = 'quotes-feedback';
+        loading.setAttribute('role', 'status');
+        loading.textContent = 'Loading audit history…';
+        panel.appendChild(loading);
+        return panel;
+      }
+
+      if (state.error) {
+        var errorMsg = doc.createElement('p');
+        errorMsg.className = 'quotes-feedback quotes-feedback-error';
+        errorMsg.setAttribute('role', 'alert');
+        errorMsg.textContent = state.error;
+        panel.appendChild(errorMsg);
+        return panel;
+      }
+
+      if (!state.entries || state.entries.length === 0) {
+        var empty = doc.createElement('p');
+        empty.className = 'quotes-feedback';
+        empty.textContent = 'No audit entries yet.';
+        panel.appendChild(empty);
+        return panel;
+      }
+
+      var ol = doc.createElement('ol');
+      ol.className = 'audit-list';
+      state.entries.forEach(function (entry) {
+        ol.appendChild(buildAuditEntry(entry));
+      });
+      panel.appendChild(ol);
+
+      return panel;
+    }
+
+    function buildDetailsButton(quote) {
+      var isOpen = Boolean(auditPanels[quote.id]);
+      var button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-secondary';
+      button.id = 'quote-details-' + quote.id;
+      button.textContent = isOpen ? 'Hide details' : 'Details';
+      button.setAttribute('aria-label', (isOpen ? 'Hide details for quote ' : 'Show details for quote ') + quote.id);
+      button.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+      button.setAttribute('aria-controls', 'audit-panel-' + quote.id);
+      button.addEventListener('click', function () {
+        toggleAuditPanel(quote);
+      });
+      button.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && auditPanels[quote.id]) {
+          closeAuditPanel(quote, true);
+        }
+      });
+      return button;
+    }
+
     function buildActionButton(quote, action) {
       var button = doc.createElement('button');
       button.type = 'button';
@@ -351,20 +535,23 @@
       var actions = getAvailableActions(quote, currentActor());
       var rejectState = rejectForms[quote.id];
 
-      if (actions.length > 0) {
-        var actionsWrap = doc.createElement('div');
-        actionsWrap.className = 'quote-actions';
-        actions.forEach(function (action) {
-          actionsWrap.appendChild(buildActionButton(quote, action));
-        });
-        li.appendChild(actionsWrap);
-      }
+      var actionsWrap = doc.createElement('div');
+      actionsWrap.className = 'quote-actions';
+      actions.forEach(function (action) {
+        actionsWrap.appendChild(buildActionButton(quote, action));
+      });
+      actionsWrap.appendChild(buildDetailsButton(quote));
+      li.appendChild(actionsWrap);
 
       var pendingFocusField = null;
       if (rejectState && actions.indexOf('reject') !== -1) {
         var form = buildRejectForm(quote);
         li.appendChild(form.element);
         pendingFocusField = form.focusField;
+      }
+
+      if (auditPanels[quote.id]) {
+        li.appendChild(buildAuditPanel(quote));
       }
 
       return { element: li, focusField: pendingFocusField };
@@ -393,6 +580,12 @@
           rejectBtn.focus();
         }
         focusRejectButtonAfterRender = null;
+      } else if (focusAuditButtonAfterRender) {
+        var detailsBtn = doc.getElementById('quote-details-' + focusAuditButtonAfterRender);
+        if (detailsBtn) {
+          detailsBtn.focus();
+        }
+        focusAuditButtonAfterRender = null;
       } else if (focusQuoteIdAfterRender) {
         var identityEl = doc.getElementById('quote-identity-' + focusQuoteIdAfterRender);
         if (identityEl) {
