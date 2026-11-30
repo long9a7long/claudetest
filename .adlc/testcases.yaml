@@ -107,3 +107,11 @@ cases:
     export: "createQuote"
     args: [{"price": "120.00", "quantity": "1"}, "test-user"]
     expect: { contains: {"subtotal": 12000, "discount": 1200, "total": 10800} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
+  - name: "covers: A total field supplied by the caller is ignored and the stored total is computed by the server"
+    kind: "testcase"
+    skill_id: "SKILL_001"
+    epic_key: "CQA-38"
+    module: "quotes/store.js"
+    export: "createQuote"
+    args: [{"price": "120.00", "quantity": "1", "total": 1}, "alice"]
+    expect: { contains: {"total": 10800} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
