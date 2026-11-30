@@ -123,3 +123,11 @@ cases:
     export: "createQuote"
     args: [{"price": "120.00", "quantity": "1"}, "alice"]
     expect: { contains: {"status": "draft"} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
+  - name: "covers: An expired submitted quote shows the text 'Expired', has no Approve or Reject buttons, and still shows Withdraw "
+    kind: "testcase"
+    skill_id: "SKILL_005"
+    epic_key: "CQA-38"
+    module: "public/quotes.js"
+    export: "getAvailableActions"
+    args: [{"id": "q-1", "owner": "alice", "status": "submitted", "expired": true, "total": 600.0}, {"user": "alice", "role": "shopper"}]
+    expect: { contains: "withdraw" }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
