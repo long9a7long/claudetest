@@ -433,6 +433,56 @@ select:focus-visible {
   color: var(--color-text-secondary);
 }
 
+.quote-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.quote-actions .btn {
+  width: auto;
+  flex: 1 1 auto;
+}
+
+.quote-reject-form {
+  margin-top: var(--space-2);
+  padding-top: var(--space-2);
+  border-top: 1px dashed var(--color-border);
+}
+
+.field textarea {
+  width: 100%;
+  min-height: var(--control-min-height);
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  font-family: var(--font-stack);
+  font-size: 1rem;
+  color: var(--color-text);
+  background-color: var(--color-input-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  resize: vertical;
+}
+
+.field textarea[aria-invalid="true"] {
+  border-color: var(--color-error);
+}
+
+.quote-reject-actions {
+  flex-direction: row;
+  flex-wrap: wrap;
+}
+
+.quote-reject-actions .btn {
+  width: auto;
+  flex: 1 1 auto;
+}
+
+.status-badge-draft,
+.status-badge-withdrawn {
+  color: var(--color-text-secondary);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -24,8 +24,53 @@
     expired: 'Expired'
   };
 
+  var ACTION_LABELS = {
+    submit: 'Submit',
+    withdraw: 'Withdraw',
+    approve: 'Approve',
+    reject: 'Reject'
+  };
+
+  var REASON_MIN = 10;
+  var REASON_MAX = 200;
+  var REASON_ERROR = 'Reason must be 10 to 200 characters.';
+
   function statusLabel(status) {
     return STATUS_LABELS[status] || (status ? status.charAt(0).toUpperCase() + status.slice(1) : 'Unknown');
+  }
+
+  function isQuoteExpired(quote) {
+    return quote.status === 'expired' || quote.expired === true;
+  }
+
+  function displayStatus(quote) {
+    return isQuoteExpired(quote) ? 'expired' : quote.status;
+  }
+
+  function getAvailableActions(quote, currentUser) {
+    var actions = [];
+    if (!quote || !currentUser) {
+      return actions;
+    }
+
+    var isOwner = quote.owner === currentUser.user;
+    var expired = isQuoteExpired(quote);
+    var isSubmittedLike = quote.status === 'submitted' || quote.status === 'expired';
+
+    if (quote.status === 'draft' && isOwner) {
+      actions.push('submit');
+    }
+
+    if (isSubmittedLike && isOwner) {
+      actions.push('withdraw');
+    }
+
+    if (quote.status === 'submitted' && !expired && currentUser.role === 'manager' && !isOwner) {
+      actions.push('approve');
+      actions.push('reject');
+    }
+
+    return actions;
   }
 
   function createQuotesUI(options) {
@@ -43,9 +88,17 @@
     var snapshot = null;
     var quotes = [];
     var requestInFlight = false;
+    var inFlightActions = {};
+    var rejectForms = {};
+    var focusQuoteIdAfterRender = null;
+    var focusRejectButtonAfterRender = null;
+
+    function currentActor() {
+      return USER_ROLE_MAP[select.value] || USER_ROLE_MAP.shopper;
+    }
 
     function authHeaders() {
-      var choice = USER_ROLE_MAP[select.value] || USER_ROLE_MAP.shopper;
+      var choice = currentActor();
       var headers = {};
       headers[USER_HEADER] = choice.user;
       headers[ROLE_HEADER] = choice.role;
@@ -87,25 +140,193 @@
       return row;
     }
 
+    function replaceQuote(updated) {
+      var index = quotes.findIndex(function (q) {
+        return q.id === updated.id;
+      });
+      if (index === -1) {
+        quotes.push(updated);
+      } else {
+        quotes[index] = updated;
+      }
+    }
+
+    function runAction(quote, action, body) {
+      if (inFlightActions[quote.id]) {
+        return Promise.resolve();
+      }
+      inFlightActions[quote.id] = true;
+      setError('');
+      render();
+
+      var headers = authHeaders();
+      var fetchOpts = { method: 'POST', headers: headers };
+      if (body !== undefined) {
+        headers['Content-Type'] = 'application/json';
+        fetchOpts.body = JSON.stringify(body);
+      }
+
+      return fetchFn('/api/quotes/' + quote.id + '/' + action, fetchOpts)
+        .then(function (res) {
+          return res.json().then(function (responseBody) {
+            if (!res.ok) {
+              var err = new Error((responseBody && responseBody.error) || 'Request failed.');
+              err.status = res.status;
+              throw err;
+            }
+            return responseBody;
+          });
+        })
+        .then(function (updated) {
+          replaceQuote(updated);
+          delete rejectForms[quote.id];
+          setStatus('Quote ' + quote.id + ' ' + statusLabel(displayStatus(updated)).toLowerCase() + '.');
+          focusQuoteIdAfterRender = quote.id;
+          return { ok: true, quote: updated };
+        })
+        .catch(function (err) {
+          if (action === 'reject' && rejectForms[quote.id] && (err.status === 400 || err.status === 422)) {
+            var form = rejectForms[quote.id];
+            if (form) {
+              form.error = err.message;
+            }
+          } else {
+            setError(err.message);
+          }
+          return { ok: false, error: err };
+        })
+        .then(function (result) {
+          delete inFlightActions[quote.id];
+          render();
+          return result;
+        });
+    }
+
+    function openRejectForm(quote) {
+      rejectForms[quote.id] = { error: '' };
+      render();
+    }
+
+    function closeRejectForm(quote) {
+      delete rejectForms[quote.id];
+      focusRejectButtonAfterRender = quote.id;
+      render();
+    }
+
+    function confirmReject(quote, rawValue) {
+      var trimmed = typeof rawValue === 'string' ? rawValue.trim() : '';
+      if (trimmed.length < REASON_MIN || trimmed.length > REASON_MAX) {
+        rejectForms[quote.id] = { error: REASON_ERROR, value: rawValue };
+        render();
+        return;
+      }
+      rejectForms[quote.id] = { error: '', value: rawValue };
+      runAction(quote, 'reject', { reason: trimmed });
+    }
+
+    function buildRejectForm(quote) {
+      var state = rejectForms[quote.id];
+      var wrap = doc.createElement('div');
+      wrap.className = 'field quote-reject-form';
+
+      var fieldId = 'reject-reason-' + quote.id;
+      var errorId = 'reject-reason-error-' + quote.id;
+
+      var label = doc.createElement('label');
+      label.setAttribute('for', fieldId);
+      label.textContent = 'Reason for rejecting ' + quote.id;
+      wrap.appendChild(label);
+
+      var textarea = doc.createElement('textarea');
+      textarea.id = fieldId;
+      textarea.rows = 3;
+      if (state && state.value !== undefined) {
+        textarea.value = state.value;
+      }
+      if (state && state.error) {
+        textarea.setAttribute('aria-invalid', 'true');
+        textarea.setAttribute('aria-describedby', errorId);
+      }
+      wrap.appendChild(textarea);
+
+      var errorEl = doc.createElement('p');
+      errorEl.id = errorId;
+      errorEl.className = 'field-error';
+      if (state && state.error) {
+        errorEl.setAttribute('role', 'alert');
+        errorEl.textContent = state.error;
+      }
+      wrap.appendChild(errorEl);
+
+      var actions = doc.createElement('div');
+      actions.className = 'actions quote-reject-actions';
+
+      var confirmBtn = doc.createElement('button');
+      confirmBtn.type = 'button';
+      confirmBtn.className = 'btn btn-primary';
+      confirmBtn.textContent = 'Confirm reject';
+      confirmBtn.setAttribute('aria-label', 'Confirm reject for quote ' + quote.id);
+      confirmBtn.disabled = Boolean(inFlightActions[quote.id]);
+      confirmBtn.addEventListener('click', function () {
+        confirmReject(quote, textarea.value);
+      });
+      actions.appendChild(confirmBtn);
+
+      var cancelBtn = doc.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'btn btn-secondary';
+      cancelBtn.textContent = 'Cancel';
+      cancelBtn.setAttribute('aria-label', 'Cancel reject for quote ' + quote.id);
+      cancelBtn.addEventListener('click', function () {
+        closeRejectForm(quote);
+      });
+      actions.appendChild(cancelBtn);
+
+      wrap.appendChild(actions);
+
+      return { element: wrap, focusField: textarea };
+    }
+
+    function buildActionButton(quote, action) {
+      var button = doc.createElement('button');
+      button.type = 'button';
+      button.className = 'btn ' + (action === 'submit' || action === 'approve' ? 'btn-primary' : 'btn-secondary');
+      button.textContent = ACTION_LABELS[action];
+      button.setAttribute('aria-label', ACTION_LABELS[action] + ' quote ' + quote.id);
+      button.id = 'quote-action-' + action + '-' + quote.id;
+      button.disabled = Boolean(inFlightActions[quote.id]);
+      button.addEventListener('click', function () {
+        if (action === 'reject') {
+          openRejectForm(quote);
+          return;
+        }
+        runAction(quote, action);
+      });
+      return button;
+    }
+
     function buildRow(quote) {
       var li = doc.createElement('li');
       li.className = 'quote-row';
 
       var identity = doc.createElement('div');
       identity.className = 'quote-identity';
+      identity.id = 'quote-identity-' + quote.id;
+      identity.setAttribute('tabindex', '-1');
 
       var idEl = doc.createElement('span');
       idEl.className = 'quote-id';
       idEl.textContent = quote.id;
       identity.appendChild(idEl);
 
+      var status = displayStatus(quote);
       var badge = doc.createElement('span');
-      badge.className = 'status-badge status-badge-' + quote.status;
+      badge.className = 'status-badge status-badge-' + status;
       var mark = doc.createElement('span');
       mark.setAttribute('aria-hidden', 'true');
       mark.textContent = '● ';
       badge.appendChild(mark);
-      badge.appendChild(doc.createTextNode(statusLabel(quote.status)));
+      badge.appendChild(doc.createTextNode(statusLabel(status)));
       identity.appendChild(badge);
 
       li.appendChild(identity);
@@ -127,7 +348,26 @@
         li.appendChild(meta);
       }
 
-      return li;
+      var actions = getAvailableActions(quote, currentActor());
+      var rejectState = rejectForms[quote.id];
+
+      if (actions.length > 0) {
+        var actionsWrap = doc.createElement('div');
+        actionsWrap.className = 'quote-actions';
+        actions.forEach(function (action) {
+          actionsWrap.appendChild(buildActionButton(quote, action));
+        });
+        li.appendChild(actionsWrap);
+      }
+
+      var pendingFocusField = null;
+      if (rejectState && actions.indexOf('reject') !== -1) {
+        var form = buildRejectForm(quote);
+        li.appendChild(form.element);
+        pendingFocusField = form.focusField;
+      }
+
+      return { element: li, focusField: pendingFocusField };
     }
 
     function render() {
@@ -136,9 +376,30 @@
         return;
       }
       clearList();
+      var fieldToFocus = null;
       quotes.forEach(function (quote) {
-        list.appendChild(buildRow(quote));
+        var built = buildRow(quote);
+        list.appendChild(built.element);
+        if (built.focusField) {
+          fieldToFocus = built.focusField;
+        }
       });
+
+      if (fieldToFocus) {
+        fieldToFocus.focus();
+      } else if (focusRejectButtonAfterRender) {
+        var rejectBtn = doc.getElementById('quote-action-reject-' + focusRejectButtonAfterRender);
+        if (rejectBtn) {
+          rejectBtn.focus();
+        }
+        focusRejectButtonAfterRender = null;
+      } else if (focusQuoteIdAfterRender) {
+        var identityEl = doc.getElementById('quote-identity-' + focusQuoteIdAfterRender);
+        if (identityEl) {
+          identityEl.focus();
+        }
+        focusQuoteIdAfterRender = null;
+      }
     }
 
     function updateSaveButtonState() {
@@ -222,9 +483,14 @@
       saveQuote();
     }
 
+    function handleUserChange() {
+      render();
+    }
+
     doc.addEventListener('calc:success', handleCalcSuccess);
     doc.addEventListener('calc:error', handleCalcError);
     saveButton.addEventListener('click', handleSaveClick);
+    select.addEventListener('change', handleUserChange);
 
     updateSaveButtonState();
     renderEmpty('Loading quotes…');
@@ -240,7 +506,10 @@
     };
   }
 
-  return { createQuotesUI: createQuotesUI };
+  return {
+    createQuotesUI: createQuotesUI,
+    getAvailableActions: getAvailableActions
+  };
 }));
 
 if (typeof document !== 'undefined') {
