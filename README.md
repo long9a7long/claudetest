@@ -40,6 +40,10 @@ Endpoints:
 
 Every JSON response has `Content-Type: application/json`. Error bodies always have exactly one key, `error`. Status codes: `400`/`422` invalid input, `403` role/ownership problems, `404` unknown quote id or unsupported method/path under `/api/quotes` (for example `PUT`/`PATCH`/`DELETE` on `/api/quotes/:id/audit`), `409` illegal state transition, `500` unexpected errors (no stack traces leaked).
 
+## Quotes screen
+
+The page's Quotes section (below the calculator card) has an "Acting as" picker (Shopper/Manager) that sets the `X-User`/`X-Role` headers on every `/api/quotes` request, a quote list fetched on load, and a "Save as quote" button. The button is enabled only after a successful calculation (it listens for a `calc:success` event dispatched by the calculator, carrying the validated `price`/`quantity` strings) and disabled again after a failed calculation or Clear; clicking it while disabled or without a valid snapshot sends no request. A successful save appends the server-returned quote (id, status, server-computed cent totals) to the list; a non-2xx response shows the server's error message in an alert region and leaves the list unchanged. Money amounts are rendered with `Calc.formatCents(cents, { grouped: true })` so the quotes list and the calculator never disagree on formatting.
+
 ## Accessibility verification
 
 ### Automated checks (2026-11-17)
@@ -47,7 +51,7 @@ Every JSON response has `Content-Type: application/json`. Error bodies always ha
 `test/accessibility.test.js` (run as part of `npm test`) statically verifies, against the live source files:
 
 - `index.html` has `<html lang="en">`, a non-empty `<title>`, exactly one `<main>`, exactly one `<h1>`, a `<form>`, and every `<input>` has a `<label for>` matching its `id`.
-- No element has `tabindex` greater than `0`, and the DOM order is Price, Quantity, Calculate, Clear (the natural, un-trapped tab order).
+- No element has `tabindex` greater than `0`, and the DOM order is Price, Quantity, Calculate, Clear, then the quotes section's user picker (the natural, un-trapped tab order; "Save as quote" starts disabled until a calculation succeeds).
 - `styles.css` defines an `input:focus-visible, button:focus-visible` rule with `outline: 2px solid var(--color-focus-ring)` (`#1F5EFF`) and `outline-offset: 2px`, and no interactive selector removes the outline without a replacement indicator.
 - A `@media (prefers-reduced-motion: reduce)` block sets `transition: none` and `animation: none`.
 - A WCAG relative-luminance helper computes contrast ratios ≥ 4.5:1 for `#1A1A1A` on `#F6F7F9`, `#5B6470` on white and on `#F6F7F9`, `#B42318` on white, `#067647` on white, and white on `#1F5EFF`.

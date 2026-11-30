@@ -79,6 +79,18 @@ function init() {
     results.hidden = false;
   }
 
+  function dispatchCalcEvent(name, detail) {
+    if (typeof document === 'undefined') {
+      return;
+    }
+    const view = document.defaultView || (typeof window !== 'undefined' ? window : undefined);
+    const CustomEventCtor = (view && view.CustomEvent) || (typeof CustomEvent !== 'undefined' ? CustomEvent : undefined);
+    if (!CustomEventCtor) {
+      return;
+    }
+    document.dispatchEvent(new CustomEventCtor(name, { detail }));
+  }
+
   function handleSubmit(event) {
     event.preventDefault();
 
@@ -97,6 +109,7 @@ function init() {
       if (firstInvalid) {
         fields[firstInvalid].input.focus();
       }
+      dispatchCalcEvent('calc:error', { errors: validation.errors });
       return;
     }
 
@@ -104,6 +117,13 @@ function init() {
 
     const { subtotalCents, discountCents, totalCents } = Calc.calculate(validation.priceCents, validation.quantity);
     showResults(subtotalCents, discountCents, totalCents);
+    dispatchCalcEvent('calc:success', {
+      price: priceInput.value,
+      quantity: quantityInput.value,
+      subtotalCents,
+      discountCents,
+      totalCents
+    });
   }
 
   function handleClear() {
@@ -112,6 +132,7 @@ function init() {
     clearErrors();
     clearResults();
     priceInput.focus();
+    dispatchCalcEvent('calc:error', { errors: {} });
   }
 
   form.addEventListener('submit', handleSubmit);
