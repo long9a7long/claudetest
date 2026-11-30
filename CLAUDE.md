@@ -1,36 +1,49 @@
 # TestClaudeQA
 
-A small cart calculator: Node.js + Express serves a static, framework-free front end from `public/`. Price and Quantity go into a pure UMD module (`public/calc.js`) that returns totals, discount, and savings, or per-field validation messages. The app is being extended with an in-memory **quote approval workflow** (Epic CQA-38): a quote store, a lifecycle state machine with audit log, a header-role JSON API under `/api/quotes`, and a quotes section on the existing page. This file holds project-level rules. Task details come from the ticket you are given.
+A small cart calculator: Node.js + Express serves a static, framework-free front end from `public/`. Price and Quantity go into a pure UMD module (`public/calc.js`) that returns totals, discount, and savings, or per-field validation messages. The app has two in-memory features on top of the calculator:
+
+- **Quote approval workflow** (Epic CQA-38): quote store, lifecycle state machine with audit log, header-role JSON API under `/api/quotes`, and a quotes section on the page.
+- **Saved Carts** (Epic CQA-51): in-memory cart store with owner-only mutations, per-cart history and a manager summary, exposed as a JSON API at `/api/carts` and a "Saved carts" section on the existing page.
+
+This file holds project-level rules. Task details come from the ticket you are given. Read the existing code before adding to it, and follow the patterns already there.
 
 ## Tech Stack (do not add to it)
 
 - **Runtime:** Node.js with Express. `express` is the **only** runtime dependency.
-- **Server:** `server.js` at the repo root. It exports `{ app, start }`, reads the port from `process.env.PORT` (default `4173`), serves static files from `public/`, and mounts the `/api/quotes` JSON routes.
-- **Quote logic:** plain CommonJS modules `quotes/store.js` (in-memory store, server-computed totals) and `quotes/workflow.js` (state machine, approval rules, audit log). They reuse `public/calc.js` via `require`.
-- **Persistence:** none. There is **no database**. All quote state lives in process memory and resets on restart. Do not add a database, ORM, file persistence, or cache layer. Ticket labels such as "database" or "config" are loose category tags; they do not change this.
-- **Front end:** Vanilla HTML5, CSS3, and browser JavaScript using the DOM API and `fetch` against same-origin `/api/quotes`. No frameworks, no bundlers, no transpilers, no CDNs, no `@import`, no external or web fonts.
+- **Server:** `server.js` at the repo root. It exports `{ app, start }`, reads the port from `process.env.PORT` (default `4173`), serves static files from `public/`, and mounts the JSON routers at `/api/quotes` and `/api/carts`.
+- **Quote logic:** CommonJS modules `quotes/store.js` and `quotes/workflow.js`. They reuse `public/calc.js` via `require`.
+- **Cart logic:** an Express **router** mounted at `/api/carts`, plus an in-memory **cart store module** that consumes `public/calc.js` for line and cart totals. Keep cart code in its own `carts/` directory, separate from `quotes/`.
+- **Persistence:** none. There is **no database**. All quote and cart state lives in process memory and resets on restart. Do not add a database, ORM, file persistence, or cache layer. Ticket labels such as "database", "config", "integration" or "other" are loose category tags and do not change this. For example, "database: Saved carts section list" is a UI task, and "config: Cart visibility, listing and summary" is store/API logic.
+- **Front end:** Vanilla HTML5, CSS3, and browser JavaScript using the DOM API and `fetch` against same-origin `/api/quotes` and `/api/carts`. No frameworks, no bundlers, no transpilers, no CDNs, no `@import`, no external or web fonts. The carts UI lives in the **existing** `public/index.html` page, not a new page.
 - **Shared logic:** `public/calc.js` is a UMD module. It attaches to `window.Calc` in the browser and uses `module.exports` in Node and tests.
-- **Tests:** built-in `node:test` and `node:assert`. `jsdom` is allowed as a **devDependency only**, for DOM tests. Do not add other test runners or libraries (no Jest, Mocha, Playwright, supertest, etc.). Test the API with `fetch` against `start()` on an ephemeral port.
+- **Tests:** built-in `node:test` and `node:assert`.
+  - `jsdom` is allowed as a **devDependency only**, for DOM tests.
+  - `supertest` is allowed as a **devDependency only**, for testing the `/api/carts` router and the exported `app` without binding a port.
+  - Existing quote API tests may keep using `fetch` against `start()` on an ephemeral port.
+  - Do not add other test runners or libraries (no Jest, Mocha, Playwright, etc.).
 - Do not add any dependency without an explicit ticket requirement. If a task seems to need one, solve it with the platform first (for example `crypto.randomUUID` or a counter for ids).
 
 ## Repository Layout
 
 ```
-server.js            Express app; exports { app, start }; mounts /api/quotes
-package.json         scripts: start, test; express is the only dependency
+server.js            Express app; exports { app, start }; mounts /api/quotes and /api/carts
+package.json         scripts: start, test; express is the only runtime dependency
 quotes/
   store.js           in-memory quote store, cent totals computed server-side
   workflow.js        lifecycle state machine, approval rules, audit log
+carts/               saved-cart store (in-memory) and the /api/carts router
 public/
-  index.html         semantic app shell (single page, calculator + quotes section)
+  index.html         semantic app shell (single page: calculator, quotes, saved carts)
   styles.css         hand-written CSS, token-driven
-  app.js             DOM wiring; consumes window.Calc and /api/quotes
+  app.js             DOM wiring; consumes window.Calc, /api/quotes and /api/carts
   calc.js            pure UMD logic (no DOM, no I/O)
-test/                node:test suites (server, API, calc, store, workflow, UI/jsdom, contrast)
+test/                node:test suites (server, API, calc, stores, workflow, UI/jsdom, contrast)
 README.md            run instructions plus accessibility/Lighthouse verification notes
 ```
 
-Keep to this layout. Server-only code lives outside `public/` and must never be web-reachable. Do not put anything the server should expose outside `public/`, and do not serve the repo root. New quote-related UI code extends `public/app.js` and `public/styles.css` (split into additional files under `public/` only if a ticket asks).
+- Keep to this layout. If the repo already uses different file names inside `carts/`, follow what exists rather than renaming.
+- Server-only code lives outside `public/` and must never be web-reachable. Do not serve the repo root.
+- New UI code extends `public/app.js`, `public/index.html` and `public/styles.css`. Split into additional files under `public/` only if a ticket asks.
 
 ## Commands
 
@@ -46,106 +59,114 @@ Keep `package.json` scripts working. If you add a test file, make sure `npm test
 - Export `{ app, start }`. Importing the module must **not** start listening. Only `start()` (or direct `node server.js` execution) binds the port.
 - `start(port)` honors an explicit port, then `process.env.PORT`, then `4173`. It must return something tests can close (the `http.Server` or a promise of it).
 - Static files are served from `public/` only. Unknown non-API paths return 404.
-- Send security headers on every response, API responses included (for example `X-Content-Type-Options: nosniff`, a restrictive `Content-Security-Policy` that allows only same-origin assets and same-origin `fetch`, `Referrer-Policy`, `X-Frame-Options`/`frame-ancestors`). Disable `X-Powered-By`. Never set cookies or sessions.
+- Send security headers on every response, API responses included (for example `X-Content-Type-Options: nosniff`, a restrictive `Content-Security-Policy` allowing only same-origin assets and same-origin `fetch`, `Referrer-Policy`, `X-Frame-Options`/`frame-ancestors`). Disable `X-Powered-By`. Never set cookies or sessions.
 - Do not add middleware packages (no helmet, cors, compression, etc.). Set headers by hand. Use Express's built-in `express.json()` with a small body size limit for JSON bodies.
-- Because CSP restricts to same origin, **no inline `<script>`, no inline event handlers, no inline `style` attributes**. Put code in `app.js` and styles in `styles.css`.
+- Because CSP restricts to same origin, **no inline `<script>`, no inline event handlers, no inline `style` attributes**. Put code in `app.js` and styles in `styles.css`. This also applies to elements built from JS: use classes, never `el.style` or `style=""`.
 - Keep route handlers thin: parse and authorize the request, call the store/workflow, and map the result to a status code and JSON body. Business rules do not belong in handlers.
 
-### Quotes API (`/api/quotes`)
-- JSON in, JSON out. Always send `Content-Type: application/json` and a consistent error shape (for example `{ "error": "<message>" }`, plus per-field messages for validation failures). Use the same shape across every route.
-- **Role comes from a request header**, not from cookies, sessions, or tokens. Define the header name once as a constant and reuse it in routes, UI, and tests. Roles are a small closed set. A missing or unknown role returns `401`/`403` as the ticket specifies. Check the role **before** touching state.
-- Status codes are meaningful and consistent: `400` for invalid input, `401`/`403` for role problems, `404` for unknown quote ids, `409` for an illegal state transition, and `2xx` on success. Do not reveal stack traces.
-- Never trust client-supplied totals, statuses, ids, timestamps, or audit entries. The server computes everything derived.
+### Shared API conventions (`/api/quotes`, `/api/carts`)
+- JSON in, JSON out. Always send `Content-Type: application/json` and one consistent error shape across every route (for example `{ "error": "<message>" }`, plus per-field messages for validation failures).
+- **Identity comes from request headers**, not cookies, sessions, or tokens. Define each header name once as a constant and reuse it in routes, UI, and tests. Quotes use a role header. Carts need a user identity, plus a role for the manager summary. Reuse the same identity mechanism and the same user/role set as quotes. Do not invent a second auth scheme.
+- Validate identity **before** touching state. A missing or unknown identity returns `401`/`403` as the ticket specifies.
+- Status codes are meaningful and consistent: `400` invalid input, `401` missing/unknown identity, `403` identity known but not allowed (for example not the owner, not a manager), `404` unknown id (or a cart the caller may not see, if the ticket says visibility hides it), `409` illegal state transition, `2xx` on success. Never reveal stack traces.
+- Never trust client-supplied totals, statuses, ids, owners, timestamps, or history/audit entries. The server computes everything derived.
 
-### Quote store (`quotes/store.js`)
-- In-memory only. Export a factory (for example `createStore()`) so tests get isolated instances, plus a default instance for the app. State must never leak between tests.
-- **Totals are computed on the server in integer cents** by reusing `Calc` (`public/calc.js`) so the quote page, the calculator, and the API can never disagree. Do not reimplement the discount, rounding, or parsing rules in the store.
-- Return copies (or frozen objects) from the store so callers cannot mutate internal state.
-- Ids and timestamps come from injectable sources (a clock function and an id generator with sensible defaults) so tests are deterministic.
+### Quote store and workflow (`quotes/`)
+- In-memory only. `store.js` exports a factory (for example `createStore()`) so tests get isolated instances, plus a default instance for the server.
+- Money is computed server-side in **integer cents**, using `public/calc.js` rather than a re-implementation.
+- `workflow.js` owns the lifecycle state machine, approval rules and audit log. Transitions not in the table are rejected (mapped to `409` by the route). Audit entries are append-only and written by the server.
+- Do not change existing quote behavior or response shapes when working on carts.
 
-### Quote workflow (`quotes/workflow.js`)
-- A single explicit state machine. Define the states and the allowed transitions (including which role may perform each) in one frozen table. Nothing else decides legality. Illegal transitions throw or return a typed error that the API maps to `409`.
-- Statuses include at least Draft/Submitted-style progress states and the terminal-looking outcomes **Approved**, **Rejected**, and **Expired**. Use the exact status strings from the ticket and keep them stable, since the UI and tests assert on them.
-- Every successful transition appends an **audit entry** (who/role, from-status, to-status, timestamp, and the decision reason or comment if any). The audit log is append-only. Failed or rejected attempts do not mutate state or the log.
-- Expiry is evaluated against the injected clock, never `Date.now()` scattered through the code.
+### Cart store (`carts/`)
+- In-memory only. Export a factory (for example `createCartStore()`) so each test gets an isolated instance, plus a default instance wired into the router. The router should be built from a store so tests can inject one.
+- **Totals and lines:** a cart has an owner and a list of lines (price and quantity). Line and cart totals are computed server-side in integer cents via `public/calc.js`. Reject invalid lines with per-field messages. Never accept totals from the client.
+- **Ownership:** only the owner may mutate a cart (rename, edit lines, archive/restore, delete, or whatever the lifecycle ticket defines). A non-owner gets `403`. Check ownership **before** applying any change.
+- **Lifecycle:** carts have a status, `active` or `archived`. Mutations are gated by status as the ticket specifies, and an illegal action for the current status returns `409`. Keep the allowed transitions in one place in the store, not scattered across handlers.
+- **Visibility and listing:** what a user sees in the list (own carts, others', manager view) is decided in the store. Filtering (for example by status) is applied after visibility, never before. Listing returns a stable, documented order.
+- **History:** each cart has a per-cart change history. Entries are written by the store on every successful mutation (who, what, when) and are append-only. The client never submits history. Failed or rejected mutations do not write history.
+- **Manager summary:** an aggregate over visible carts (for example counts by status and cent totals), restricted to the manager role. Compute it from the store, not in the UI.
+- Return copies of cart objects, not live references into the store, so callers cannot mutate state.
 
-### `calc.js`
-- Pure and dependency-free. No DOM access, no `fetch`, no `Date`/randomness, no globals except the UMD attachment.
-- Business constants are exposed as a **frozen** object (`Object.freeze`). Never hardcode those values elsewhere. Read them from `Calc`.
-- **Money is integer cents.** Convert at the boundary, do all arithmetic in integers, and convert back only for formatting. Never accumulate floats. This applies to the store, the API payloads (cent integers, not formatted strings), and the UI.
-- The discount is 10%, rounded **half-up** in cents. Test the rounding edges.
-- Parsing is **strict**: reject empty strings, whitespace-only values, non-numeric text, `NaN`, `Infinity`, exponents or hex if the spec forbids them, and out-of-range values. Do not use lenient `parseFloat` or `Number()` coercion on its own.
-- Validation returns per-field message strings. Keep the exact wording stable, since UI tests assert on it. Change a message only if the ticket says so.
-- Formatting always yields exactly 2 decimals. Thousands grouping (for example `1,234.50`) is done in the shared formatter in `calc.js`, not ad hoc in the UI. Do not rely on locale-dependent `toLocaleString` unless the output is pinned and tested.
-- Keep existing `Calc` exports backward compatible. Add new functions rather than changing the signatures the calculator UI already uses.
-
-### `app.js` (UI wiring)
-- Vanilla DOM only. Look up elements by `id`. Use `textContent`, never `innerHTML` with user-derived data (quote names, notes, audit reasons are all user-derived).
-- Forms use `novalidate`. All validation goes through `Calc` (client side) and the API's per-field messages (server side). Do not duplicate parsing or math in the UI. Display the server-computed cent totals, formatted with the shared `Calc` formatter.
-- Invalid input **clears stale results** so an old total is never shown beside an error.
-- The UI calls `/api/quotes` with `fetch`, sends the role header, and handles non-2xx responses by showing the error message in the UI (never silently failing). While a request is in flight, disable the triggering button to prevent double submits. After a state-changing action, re-render from the server's response rather than guessing the new state.
-- Keep DOM wiring testable under jsdom. Initialize on `DOMContentLoaded` or an exported init function, accept an injectable `fetch`, and do not depend on a real browser layout.
+### Front end (`public/`)
+- `calc.js` stays pure: no DOM, no network, no globals beyond the UMD export.
+- `app.js` wires the DOM. Keep API calls in small functions (for example one `fetch` helper that attaches the identity headers and parses the shared error shape), separate from rendering functions, so jsdom tests can stub `fetch`.
+- Build DOM with `createElement`/`textContent`. **Never** use `innerHTML` with API or user data.
+- **Saved carts section:** added below the existing calculator in `public/index.html`. It contains, in order, the **user/role picker** (reuse the one from the quotes screen, don't build a second), a status filter, a create form, the carts list, and a detail panel. Detail holds the editable lines table, action buttons, history, and (for managers) the summary.
+- Every API failure shows a visible, distinct error message near the relevant control. Do not swallow errors or only `console.log` them.
+- Disable action buttons the current user or cart status may not use (ownership and status gating). The server still enforces the rule, so the UI state is a convenience only.
+- Re-render from server responses after each mutation. Do not keep a parallel client-side source of truth for totals or status.
 
 ## Design & UI Conventions
 
-Every UI change follows one visual language. Never ship unstyled default controls, and never introduce a second look. The quotes section **extends the existing calculator page**; it does not get its own theme.
+All UI work, including every Saved carts task, follows one visual language. **Reuse the existing `public/styles.css` tokens, classes and patterns first.** Do not ship unstyled elements, and do not introduce a second look.
 
-### Tokens (single source of truth)
-- All design values are CSS custom properties on `:root` in `public/styles.css`: colors, spacing scale, type scale, radius, font stack. Component rules use `var(--...)` and **never hardcode** hex values, pixel spacing, or font names outside the token block. Reuse existing tokens before adding new ones.
-- **Spacing scale** is a 4px-based set of tokens (for example `--space-1: 0.25rem`, `--space-2: 0.5rem`, `--space-3: 0.75rem`, `--space-4: 1rem`, `--space-6: 1.5rem`, `--space-8: 2rem`). Use only these. Label→input→error spacing is consistent across all fields, and the gap between rows in a list is consistent across all lists.
-- **Typography:** keep the existing system font stack (`system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif`) and existing type scale. One `h1` for the page. The quotes section and its subsections use `h2`/`h3` in order. Label and body text about 1rem, helper and secondary text about 0.875rem, line-height about 1.5. Totals and money amounts are heavier than surrounding text. Use tabular numerals for money where supported so amounts align.
-- **Color:** keep the existing restrained neutral palette plus **one** accent (primary button, focus ring, links). Keep the existing semantic tokens (such as the red error tone for invalid borders and messages). Status accents for quotes are restrained, muted tints built from semantic tokens. Do not add new hues ad hoc. All text/background pairs meet WCAG AA contrast (4.5:1 normal text, 3:1 large text and UI boundaries). The contrast test in `test/` must keep passing; extend it when adding tokens.
+**Tokens and spacing**
+- Everything is driven by CSS custom properties in `styles.css`. Reuse the existing color, font, radius and spacing tokens. If a needed value has no token, add one to the token block, never a one-off literal inside a rule.
+- Spacing uses a 4px-based scale: 4, 8, 12, 16, 24, 32. Use the same step for the same relationship everywhere (for example 16px between sibling controls, 24px between major panels). Do not use arbitrary pixel values.
+- Layout of the Saved carts section is a **single-column stack**: picker, filter, create form, list, detail panel, with the same consistent vertical gap between each. No side-by-side master/detail on wide screens unless a ticket asks.
 
-### Layout
-- **Single-column, stacked layout.** The quotes section sits below the calculator in the same column and container width. No multi-column grids, sidebars, modals, or tab systems unless a ticket demands them.
-- Group content with semantic sections (`<section>` with a heading) and consistent spacing between groups.
-- The layout must **reflow on narrow screens** (down to 320px wide) with no horizontal scrolling and no fixed pixel widths. Use fluid widths, `rem`-based spacing, and wrapping flex rows. Touch targets are at least about 44px tall on buttons and selects.
+**Color and typography**
+- Use the page's existing palette and font stack (system fonts only). Do not add colors, web fonts or icon fonts. Keep the existing type scale (headings for section titles, base size for body and table text, small size for hints and meta).
+- Status must be clear but never conveyed by color alone: `active` and `archived` each get a distinct badge/class **and** a text label. Archived carts look visibly subdued (for example muted text/background tokens) while remaining readable.
+- Error messages use the existing error color token, plus text (and an icon-free marker such as a "Error:" prefix or `role="alert"`). Distinguish error kinds (validation, forbidden, not found, conflict, network) with distinct, specific wording, not one generic "Something went wrong".
+- Text and interactive-control contrast must meet WCAG AA (4.5:1 for text, 3:1 for UI boundaries and focus indicators). The repo has a contrast test, so extend it when you add color tokens or pairings.
 
-### Components
-- **Quote list:** a semantic `<ul>` of compact rows (`<li>`). Each row shows the quote identity, a status label, and a **clearly grouped money block** (for example subtotal, discount, total) with labelled amounts, right-aligned or aligned consistently, using the shared formatter. Rows are compact, with a subtle border or divider, not heavy cards.
-- **Audit detail:** a semantic list (`<ol>` for chronological order, or `<ul>`) of audit entries. Each entry shows the transition (from → to as text), the actor role, the timestamp, and the reason if present. Use `<time>` for timestamps.
-- **Status labels:** a small pill/badge for **Expired**, **Approved**, **Rejected** (and any other status) with a muted tint. Status is **never conveyed by color alone**: the label text always states the status, and an additional non-color cue (text or a plain symbol marked `aria-hidden`) is welcome. Do not rely on icons from external libraries.
-- **Controls:** use standard `<button>`, `<select>`, `<input>`, `<textarea>` elements, styled via tokens. One primary button style (accent) and one secondary style (neutral/outlined). Destructive or terminal decisions (for example Reject) are clearly worded, not just colored. Do not replace native controls with custom div-based widgets.
-- **Forms:** every control has a visible `<label>` bound with `for`/`id`. Helper text and error messages are linked with `aria-describedby`; invalid fields get `aria-invalid="true"`. Error text is concrete and sits directly under its field. Inline forms (for example a decision reason) appear in place within the row or detail, not in a popup.
-- **Transitions and feedback:** state changes are communicated through **text** (for example "Quote approved", the updated status label, the new audit entry), announced via a polite live region (`role="status"` / `aria-live="polite"`) for success and `role="alert"` for errors. Avoid animation-dependent feedback. Respect `prefers-reduced-motion`.
-- Empty and loading states are written out in text ("No quotes yet", "Loading quotes…"), not left blank.
+**Components**
+- **Buttons:** reuse the existing button classes. Primary for the main action in a form, secondary for the rest, and a clearly destructive variant for delete/archive. The disabled state needs a visibly different style (reduced emphasis, `not-allowed` cursor) in addition to the `disabled` attribute. Where a reason helps (not owner, archived), expose it as nearby text or `aria-describedby`, not only a tooltip.
+- **Forms:** every input, select and textarea has a visible `<label>` bound with `for`/`id`. Show field-level validation messages next to the field, linked with `aria-describedby`, and set `aria-invalid="true"` on bad fields.
+- **Lists:** carts render as a semantic list or table with the cart name, owner, status badge and total. The selected item has a visible selected state.
+- **Lines table:** a real `<table>` with `<caption>` (or an accessible name), `<th scope>` headers, editable inputs labeled per row (for example "Quantity, line 2"), and add/remove buttons with accessible names that identify the line (for example `aria-label="Remove line 2"`). Totals are right-aligned in a footer row.
+- **History and summary:** history is an ordered list, newest-first or as the ticket states, with the time in a `<time>` element. The summary is a compact definition list or small table. Both live in labeled regions.
+- Money is always shown formatted from cents, in the same format as the calculator.
 
-### Accessibility bar
-- Semantic HTML first (`main`, `section`, `h1`–`h3`, `ul`/`ol`, `label`, `button`). ARIA only where native semantics fall short.
-- Everything is operable by keyboard with a logical tab order. Buttons are real `<button>` elements. After an action that re-renders content, keep or restore focus to a sensible element so keyboard users do not lose their place.
-- **Visible focus states** on every interactive element (a clear `:focus-visible` outline using the accent token, never `outline: none` without a replacement).
-- Every action button in a list has an accessible name that identifies its quote (for example visible text plus `aria-label` or visually-hidden text such as "Approve quote Q-12").
-- Target a Lighthouse accessibility score of 100 on the page. Keep the README's verification notes current when the UI changes.
+**Responsiveness and accessibility bar**
+- Mobile-first. Layout must reflow at narrow widths (down to 320px) with **no horizontal page scroll**. The lines table may scroll horizontally inside its own container, or stack rows on narrow screens, but controls must stay reachable. Use relative units and media queries already established in `styles.css`.
+- Semantic HTML: one `<h1>`, section headings in order, `<section>`/`<form>`/`<table>`/`<ul>` instead of generic `<div>`s, and buttons as `<button type="button|submit">`, never clickable `<div>`/`<span>`.
+- Everything is keyboard-operable with a logical tab order and a visible `:focus-visible` style from the existing tokens. Never remove outlines without replacing them. No keyboard traps, and Enter submits forms.
+- Announce dynamic changes: results of create/update/delete and error messages go in an `aria-live` region (polite for success, `role="alert"` for errors). After a destructive action, move focus somewhere sensible (for example the list heading or next item).
+- Respect `prefers-reduced-motion`. Don't rely on animation to convey state.
+- Keep the README's accessibility/Lighthouse notes accurate when you change the UI.
 
 ## Testing Expectations
 
-- Every behavior change comes with tests in `test/`. Pure logic first: `calc`, `quotes/store`, and `quotes/workflow` are tested directly, with injected clock and id generator.
-- **Workflow tests** cover every allowed transition, every disallowed transition, role restrictions, audit entry contents and ordering, and expiry boundaries.
-- **API tests** start the server on an ephemeral port via `start(0)`, call it with `fetch`, and close it afterwards. Cover success paths, `400`/`401`/`403`/`404`/`409`, and the security headers on API responses.
-- **UI tests** use jsdom with a stubbed `fetch`. Assert on text, roles, labels, `aria-*` attributes, list semantics, and focus handling, not on pixels. Money assertions use integer cents and the exact formatted string.
-- Tests must be deterministic, isolated, and free of real network access beyond localhost. Don't leave servers listening after a test finishes.
+- Every behavior change ships with tests in `test/`. Prefer small, isolated suites with a fresh store per test.
+- **Cart store:** cover totals in cents, line validation, visibility/listing and filter order, owner-only mutation, status gating (`409`), history entries written only on success, and the manager summary.
+- **Cart API (supertest against the exported `app`, or a router built from an injected store):** cover each route's success path and each of `400`, `401`, `403`, `404`, `409`, plus the error body shape, and that client-supplied totals, owner, status and history are ignored.
+- **UI (jsdom + `node:test`, stubbing `fetch`):** cover rendering of the list, filter, create form, lines editing, disabled states for ownership and status, error messages, history and summary rendering, and key accessibility attributes (labels, `aria-live`, button names).
+- Tests must not depend on a fixed port, the wall clock, or ordering between files. Inject or tolerate time and ids.
+- Do not weaken or delete an existing test to make a change pass. If an existing test is genuinely wrong, say so in your summary.
 
-## General Working Rules
+## Epic CQA-38: Quote Approval Workflow
 
-- Make the smallest change that fully satisfies the ticket, and match the style of the surrounding code (CommonJS on the server, UMD in `calc.js`, no build step).
-- Do not rewrite or reformat unrelated files. Do not change existing validation wording, exported names, or stable status strings without a ticket saying so.
-- Never hardcode secrets, absolute paths, or ports. Never log request bodies containing user-entered text beyond what's needed.
-- Update `README.md` when run instructions, the API surface, or accessibility verification steps change.
-- If a ticket conflicts with this file, follow the ticket for that behavior and say so in your summary. If requirements are ambiguous, choose the simplest interpretation consistent with this file and state the assumption.
-- When you finish, report what changed, which tests you ran, and the results. If something failed or was skipped, say so plainly.
+Quote store, lifecycle state machine with audit log, header-role `/api/quotes` API and quotes section. This is already built, so keep it working and treat its role picker and styles as shared building blocks.
 
-## Current Epic: CQA-38 — Quote approval workflow
+## Epic CQA-51: Saved Carts
 
-Context for sequencing work, not a task spec (the ticket you are given is authoritative). Build order follows dependencies:
+An in-memory Saved Carts store with owner-only mutations, per-cart history and a manager summary, exposed via a JSON API at `/api/carts` and a vanilla JS section on the existing page.
 
-1. **Quote store and totals** — `quotes/store.js`, server-computed cent totals reusing `Calc`.
-2. **Lifecycle, approval and audit** — `quotes/workflow.js`, the transition table, and the append-only audit log.
-3. **Quotes JSON API routes** — `/api/quotes` with header-role authorization, wired in `server.js`.
-4. **Quotes screen and save** — the quotes section in `index.html`/`app.js`/`styles.css`: list rows, a save form, and server-fetched data.
-5. **Quote actions and decisions UI** — per-quote actions (submit, approve, reject, and so on) with a decision reason form, driven by the allowed transitions for the current role.
-6. **Quote audit detail view** — a semantic list of audit entries for a selected quote.
+Planned subtasks, roughly in dependency order. Ticket category tags in parentheses are loose labels:
 
-Later steps may assume earlier ones exist, but do not implement a later step's scope while working on an earlier ticket.
+1. (backend) Cart store, lines and totals: store factory, line validation, cent totals via `calc.js`.
+2. (config) Cart visibility, listing and summary: who sees which carts, status filter, manager summary.
+3. (backend) Cart mutations and lifecycle: owner-only changes, `active`/`archived` gating, `409` on illegal transitions.
+4. (other) Per-cart change history: append-only entries written by the store.
+5. (frontend) Carts API identity, read routes: identity header handling, `GET` list/detail/summary/history routes under `/api/carts`.
+6. (integration) Carts API change routes: create/update/line edit/lifecycle routes, status-code mapping.
+7. (database) Saved carts section list: the section, picker reuse, filter and list rendering (UI only, still no database).
+8. (frontend) Cart actions and line editing UI: create form, lines table with add/remove, action buttons with gating, error messages.
+9. (frontend) Cart history and manager summary UI: history list and manager-only summary panel.
+
+Implement only the subtask you are given, but build on the earlier pieces rather than duplicating them. If a prerequisite looks missing, implement the smallest compatible piece and say so in your summary.
+
+## Working Agreements
+
+- Make the smallest change that satisfies the ticket. Do not refactor unrelated code or reformat files you are not otherwise changing.
+- Match the existing code style (CommonJS on the server, plain ES in the browser, no TypeScript, no build step). Keep functions small and name things for what they do.
+- Use integer cents for money everywhere outside display formatting. Never do floating-point arithmetic on currency.
+- Treat all request data as untrusted: validate type, range and length, and reject unknown or malformed fields with `400`.
+- Do not commit secrets, add telemetry, or add network calls to anything outside the same origin.
+- Before finishing: run `npm test`, confirm the server starts with `npm start`, and check that nothing you added requires a new dependency, inline script/style, or a file outside the layout above.
+- In your final summary state what changed, which tests were added, the actual `npm test` result (with failures quoted if any), and anything you skipped or were unsure about.
 
 ## Design system
 `DESIGN.md` at the repo root is the binding design system for all UI work. Use only its tokens (no hardcoded colours or ad-hoc pixel values), build screens from its shared components and page templates, and implement its Foundation Tasks before feature UI. Phase 6 lints UI code against its token block.
