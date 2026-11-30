@@ -2,6 +2,7 @@
 
 const express = require('express');
 const path = require('path');
+const quotesRouter = require('./quotes/routes.js');
 
 const app = express();
 
@@ -11,6 +12,8 @@ app.use((req, res, next) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'");
   next();
 });
+
+app.use('/api/quotes', quotesRouter);
 
 app.use(express.static(path.join(__dirname, 'public'), {
   dotfiles: 'ignore',

@@ -19,6 +19,27 @@ npm test
 
 Runs the `node:test` suite in `test/`. `server.js` exports `{ app, start }`; tests can `require('./server.js')`, call `start(0)` to bind an ephemeral port, and close the returned server when done.
 
+## Quotes API
+
+`/api/quotes` is a JSON API, mounted on the same Express app as the static front end, backed by an in-memory store and workflow (no database — state resets on restart).
+
+Every request must send an `X-Role` header of `shopper` or `manager`; a missing or unknown role (including `admin`) returns `403 {"error":"Forbidden."}`. An optional `X-User` header identifies the caller (used as the quote owner and for self-decision checks); if omitted it defaults to `shopper`/`manager` per role. This is header-based authorization for demo purposes only — there is no login, session, or token, and it must not be treated as real security.
+
+Endpoints:
+
+| Method | Path | Description |
+| --- | --- | --- |
+| `GET` | `/api/quotes` | List quotes (lazily marks submitted quotes past the 7-day expiry as `expired`). |
+| `POST` | `/api/quotes` | Create a quote from `{ price, quantity }` (and optional `description`, `customer`). Returns the server-computed `subtotal`/`discount`/`total` in integer cents; any client-supplied totals are ignored. |
+| `GET` | `/api/quotes/:id` | Fetch one quote. |
+| `POST` | `/api/quotes/:id/submit` | Owner moves `draft` → `submitted` (auto-approved if the total is under the auto-approve threshold). |
+| `POST` | `/api/quotes/:id/approve` | Manager approves a `submitted` quote. A manager cannot approve their own quote. |
+| `POST` | `/api/quotes/:id/reject` | Manager rejects a `submitted` quote with `{ reason }` (10–200 characters). |
+| `POST` | `/api/quotes/:id/withdraw` | Owner withdraws a `submitted` quote. |
+| `GET` | `/api/quotes/:id/audit` | Audit log entries for the quote, oldest first. |
+
+Every JSON response has `Content-Type: application/json`. Error bodies always have exactly one key, `error`. Status codes: `400`/`422` invalid input, `403` role/ownership problems, `404` unknown quote id or unsupported method/path under `/api/quotes` (for example `PUT`/`PATCH`/`DELETE` on `/api/quotes/:id/audit`), `409` illegal state transition, `500` unexpected errors (no stack traces leaked).
+
 ## Accessibility verification
 
 ### Automated checks (2026-11-17)
