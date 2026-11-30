@@ -320,6 +320,7 @@
           state.loading = false;
           state.error = '';
           state.entries = (body && body.entries) || [];
+          preserveDetailsFocus(quote);
           render();
         })
         .catch(function (err) {
@@ -329,12 +330,21 @@
           }
           state.loading = false;
           state.error = err.message;
+          preserveDetailsFocus(quote);
           render();
         });
     }
 
+    function preserveDetailsFocus(quote) {
+      var active = doc.activeElement;
+      if (active && active.id === 'quote-details-' + quote.id) {
+        focusAuditButtonAfterRender = quote.id;
+      }
+    }
+
     function openAuditPanel(quote) {
       auditPanels[quote.id] = { loading: true, error: '', entries: [] };
+      focusAuditButtonAfterRender = quote.id;
       render();
       loadAuditEntries(quote);
     }
@@ -344,6 +354,7 @@
       if (state && state.error) {
         state.loading = true;
         state.error = '';
+        focusAuditButtonAfterRender = quote.id;
         render();
         loadAuditEntries(quote);
       } else if (state) {
@@ -451,6 +462,11 @@
       button.setAttribute('aria-controls', 'audit-panel-' + quote.id);
       button.addEventListener('click', function () {
         toggleAuditPanel(quote);
+      });
+      button.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && auditPanels[quote.id]) {
+          closeAuditPanel(quote, true);
+        }
       });
       return button;
     }
