@@ -139,3 +139,11 @@ cases:
     export: "listCarts"
     args: [{"user": "alice", "role": "shopper"}, "bogus"]
     expect: { throws: {"status": 422, "message": "Invalid status filter."} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
+  - name: "covers: getReadableCart for an unknown id throws the same 404 'Cart not found.'"
+    kind: "testcase"
+    skill_id: "SKILL_002"
+    epic_key: "CQA-51"
+    module: "carts/store.js"
+    export: "getReadableCart"
+    args: [{"user": "alice", "role": "shopper"}, "C-9999"]
+    expect: { throws: {"status": 404, "message": "Cart not found."} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
