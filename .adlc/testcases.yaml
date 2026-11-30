@@ -147,3 +147,11 @@ cases:
     export: "getReadableCart"
     args: [{"user": "alice", "role": "shopper"}, "C-9999"]
     expect: { throws: {"status": 404, "message": "Cart not found."} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
+  - name: "covers: getSummary called by a shopper throws 403 with 'Only a manager can do that.'"
+    kind: "testcase"
+    skill_id: "SKILL_002"
+    epic_key: "CQA-51"
+    module: "carts/store.js"
+    export: "getSummary"
+    args: [{"user": "alice", "role": "shopper"}]
+    expect: { throws: {"status": 403, "message": "Only a manager can do that."} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
