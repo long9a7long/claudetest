@@ -46,8 +46,27 @@
         <p id="threshold-hint" class="hint" hidden></p>
       </section>
     </section>
+    <section id="quotes" class="card" aria-labelledby="quotes-heading">
+      <h2 id="quotes-heading">Quotes</h2>
+      <div class="field">
+        <label for="quote-user">Acting as</label>
+        <select id="quote-user">
+          <option value="shopper">Shopper</option>
+          <option value="manager">Manager</option>
+        </select>
+      </div>
+      <div class="actions">
+        <button type="button" id="save-quote" class="btn btn-primary" disabled>Save as quote</button>
+      </div>
+      <p id="quotes-status" class="quotes-feedback" role="status" aria-live="polite"></p>
+      <p id="quotes-error" class="quotes-feedback quotes-feedback-error" role="alert"></p>
+      <ul id="quote-list" class="quote-list">
+        <li class="quote-empty">Loading quotes&hellip;</li>
+      </ul>
+    </section>
   </main>
   <script src="calc.js"></script>
   <script src="app.js"></script>
+  <script src="quotes.js"></script>
 </body>
 </html>

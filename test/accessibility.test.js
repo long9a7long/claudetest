@@ -84,7 +84,7 @@ test('no element has a tabindex greater than 0', () => {
   });
 });
 
-test('DOM tab order is Price, Quantity, Calculate, Clear', () => {
+test('DOM tab order starts with Price, Quantity, Calculate, Clear, then the quotes user picker', () => {
   const dom = new JSDOM(html);
   const { document } = dom.window;
   const focusable = Array.from(
@@ -92,7 +92,11 @@ test('DOM tab order is Price, Quantity, Calculate, Clear', () => {
   ).filter((el) => !el.hasAttribute('disabled'));
 
   const labels = focusable.map((el) => el.textContent.trim() || el.id);
-  assert.deepEqual(labels, ['price', 'quantity', 'Calculate', 'Clear']);
+  assert.deepEqual(labels.slice(0, 4), ['price', 'quantity', 'Calculate', 'Clear']);
+  // Save as quote starts disabled (no successful calculation yet), so the next
+  // enabled focusable control is the quotes section's user picker.
+  assert.equal(focusable.length, 5);
+  assert.equal(focusable[4].id, 'quote-user');
 });
 
 test('pressing Enter (native form submit) in Price or Quantity triggers calculation', () => {
