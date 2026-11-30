@@ -131,3 +131,11 @@ cases:
     export: "getAvailableActions"
     args: [{"id": "q-1", "owner": "alice", "status": "submitted", "expired": true, "total": 600.0}, {"user": "alice", "role": "shopper"}]
     expect: { contains: "withdraw" }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
+  - name: "covers: listCarts with status 'bogus' throws 422 with 'Invalid status filter.'"
+    kind: "testcase"
+    skill_id: "SKILL_002"
+    epic_key: "CQA-51"
+    module: "carts/store.js"
+    export: "listCarts"
+    args: [{"user": "alice", "role": "shopper"}, "bogus"]
+    expect: { throws: {"status": 422, "message": "Invalid status filter."} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
