@@ -174,6 +174,10 @@ function createCartStore(options) {
     return historyLog.append(id, { at: new Date(now()).toISOString(), actor, action, detail });
   }
 
+  function canReadHistory(caller, record) {
+    return record.owner === caller.user || caller.role === 'manager';
+  }
+
   function getHistory(callerOrId, maybeId) {
     // Legacy single-argument form (id only) bypasses the readability check,
     // for internal/test callers that already hold a trusted id.
@@ -183,7 +187,7 @@ function createCartStore(options) {
     const caller = callerOrId;
     const id = maybeId;
     const record = carts.get(id);
-    if (!record || !isReadable(caller, record)) {
+    if (!record || !canReadHistory(caller, record)) {
       throw new HttpError(404, 'Cart not found.');
     }
     return historyLog.read(id);

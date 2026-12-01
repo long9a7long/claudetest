@@ -176,7 +176,7 @@ test('getHistory returns entries oldest first with actor, action and ISO at on e
   }
 });
 
-test('getHistory access: owner, manager and shared-cart user can read; others get 404', () => {
+test('getHistory access: owner and manager can read; a shared-cart user still gets 404', () => {
   const { store } = freshStore();
   const cart = store.createCart('alice', { name: 'Access' });
 
@@ -184,8 +184,10 @@ test('getHistory access: owner, manager and shared-cart user can read; others ge
   assert.equal(store.getHistory(manager, cart.id).length, 1);
   assertHttpError(() => store.getHistory(bob, cart.id), 404, 'Cart not found.');
 
+  // History is narrower than read access: sharing a cart lets bob GET it,
+  // but not see its history, unlike the owner/manager-only history rule.
   store.shareCart(alice, cart.id);
-  assert.equal(store.getHistory(bob, cart.id).length, 2);
+  assertHttpError(() => store.getHistory(bob, cart.id), 404, 'Cart not found.');
 
   store.unshareCart(alice, cart.id);
   assertHttpError(() => store.getHistory(bob, cart.id), 404, 'Cart not found.');
