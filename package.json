@@ -12,6 +12,7 @@
     "express": "^4.21.2"
   },
   "devDependencies": {
-    "jsdom": "^31.0.1"
+    "jsdom": "^31.0.1",
+    "supertest": "^7.3.2"
   }
 }
