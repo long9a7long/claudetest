@@ -362,7 +362,8 @@ test('server.js has no session/cookie middleware, no direct body-parsing routes,
   for (const mod of requireCalls) {
     const normalized = mod.replace(/^node:/, '');
     assert.ok(
-      normalized === 'express' || normalized === 'path' || normalized === './quotes/routes.js' || builtins.has(normalized),
+      normalized === 'express' || normalized === 'path' || normalized === './quotes/routes.js' ||
+      normalized === './carts/store.js' || normalized === './carts/router.js' || builtins.has(normalized),
       `unexpected require target: ${mod}`
     );
   }
