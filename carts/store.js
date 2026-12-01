@@ -132,6 +132,7 @@ function createCartStore(options) {
   const now = opts.now || defaultClock;
   let carts = new Map();
   let nextSeq = 0;
+  const history = new Map();
 
   function generateId() {
     nextSeq += 1;
@@ -155,14 +156,29 @@ function createCartStore(options) {
     return false;
   }
 
-  function countActiveCarts(owner) {
+  function countActiveCarts(owner, excludeId) {
     let count = 0;
     for (const cart of carts.values()) {
+      if (cart.id === excludeId) {
+        continue;
+      }
       if (cart.owner === owner && cart.status === 'active') {
         count += 1;
       }
     }
     return count;
+  }
+
+  function appendHistory(id, actor, action) {
+    const entry = Object.freeze({ at: new Date(now()).toISOString(), actor, action });
+    const list = history.get(id) || [];
+    list.push(entry);
+    history.set(id, list);
+    return entry;
+  }
+
+  function getHistory(id) {
+    return (history.get(id) || []).slice();
   }
 
   function createCart(owner, input) {
@@ -198,6 +214,7 @@ function createCartStore(options) {
     };
 
     carts.set(id, record);
+    appendHistory(id, owner, 'created');
     return toCopy(record);
   }
 
@@ -270,13 +287,164 @@ function createCartStore(options) {
     return { totalCarts, activeCarts, archivedCarts, sharedCarts, totalValueCents };
   }
 
-  // Bare removal only; the "archive before delete" rule belongs to the delete-route sub-task.
-  function deleteCart(id) {
-    return carts.delete(id);
+  function loadOwned(actor, id) {
+    const record = carts.get(id);
+    if (!record || !isReadable(actor, record)) {
+      throw new HttpError(404, 'Cart not found.');
+    }
+    if (record.owner !== actor.user) {
+      throw new HttpError(403, 'Only the owner can change a cart.');
+    }
+    return record;
   }
 
-  // Test-only hook so archive/restore gating (a later sub-task) can be exercised ahead of
-  // time, mirroring quotes/store.js's _setStatus.
+  function renameCart(actor, id, name) {
+    const record = loadOwned(actor, id);
+    if (record.status === 'archived') {
+      throw new HttpError(409, 'Cart is archived.');
+    }
+    const trimmedName = validateName(name);
+    if (hasActiveNameClash(record.owner, trimmedName, id)) {
+      throw new HttpError(409, 'You already have a cart with that name.');
+    }
+
+    record.name = trimmedName;
+    record.updatedAt = new Date(now()).toISOString();
+    carts.set(id, record);
+    appendHistory(id, actor.user, 'renamed');
+    return toCopy(record);
+  }
+
+  function replaceLines(actor, id, lines) {
+    const record = loadOwned(actor, id);
+    if (record.status === 'archived') {
+      throw new HttpError(409, 'Cart is archived.');
+    }
+    const mergedLines = validateAndMergeLines(lines);
+    const totals = computeTotals(mergedLines);
+
+    record.lines = totals.lines;
+    record.lineCount = totals.lineCount;
+    record.subtotalCents = totals.subtotalCents;
+    record.discountCents = totals.discountCents;
+    record.totalCents = totals.totalCents;
+    record.updatedAt = new Date(now()).toISOString();
+    carts.set(id, record);
+    appendHistory(id, actor.user, 'lines_replaced');
+    return toCopy(record);
+  }
+
+  function archiveCart(actor, id) {
+    const record = loadOwned(actor, id);
+    if (record.status === 'archived') {
+      throw new HttpError(409, 'Cart is already archived.');
+    }
+
+    const nowIso = new Date(now()).toISOString();
+    record.status = 'archived';
+    record.archivedAt = nowIso;
+    record.shared = false;
+    record.updatedAt = nowIso;
+    carts.set(id, record);
+    appendHistory(id, actor.user, 'archived');
+    return toCopy(record);
+  }
+
+  function restoreCart(actor, id) {
+    const record = loadOwned(actor, id);
+    if (record.status !== 'archived') {
+      throw new HttpError(409, 'Cart is not archived.');
+    }
+    if (hasActiveNameClash(record.owner, record.name, id)) {
+      throw new HttpError(409, 'You already have a cart with that name.');
+    }
+    if (countActiveCarts(record.owner, id) >= ACTIVE_CART_LIMIT) {
+      throw new HttpError(409, 'Active cart limit reached (' + ACTIVE_CART_LIMIT + ').');
+    }
+
+    record.status = 'active';
+    record.archivedAt = null;
+    record.updatedAt = new Date(now()).toISOString();
+    carts.set(id, record);
+    appendHistory(id, actor.user, 'restored');
+    return toCopy(record);
+  }
+
+  function deleteCart(actor, id) {
+    const record = loadOwned(actor, id);
+    if (record.status !== 'archived') {
+      throw new HttpError(409, 'Archive the cart before deleting it.');
+    }
+
+    carts.delete(id);
+    history.delete(id);
+  }
+
+  function duplicateCart(actor, id) {
+    const record = loadOwned(actor, id);
+    const copyName = record.name + ' (copy)';
+
+    if (hasActiveNameClash(actor.user, copyName, null)) {
+      throw new HttpError(409, 'You already have a cart with that name.');
+    }
+    if (countActiveCarts(actor.user, null) >= ACTIVE_CART_LIMIT) {
+      throw new HttpError(409, 'Active cart limit reached (' + ACTIVE_CART_LIMIT + ').');
+    }
+
+    const totals = computeTotals(record.lines.map((line) => Object.assign({}, line)));
+    const nowIso = new Date(now()).toISOString();
+    const newId = generateId();
+
+    const copyRecord = {
+      id: newId,
+      name: copyName,
+      owner: actor.user,
+      status: 'active',
+      shared: false,
+      lines: totals.lines,
+      lineCount: totals.lineCount,
+      subtotalCents: totals.subtotalCents,
+      discountCents: totals.discountCents,
+      totalCents: totals.totalCents,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      archivedAt: null
+    };
+
+    carts.set(newId, copyRecord);
+    appendHistory(newId, actor.user, 'created');
+    return toCopy(copyRecord);
+  }
+
+  function shareCart(actor, id) {
+    const record = loadOwned(actor, id);
+    if (record.status === 'archived') {
+      throw new HttpError(409, 'Cart is archived.');
+    }
+
+    if (record.shared !== true) {
+      record.shared = true;
+      record.updatedAt = new Date(now()).toISOString();
+      carts.set(id, record);
+      appendHistory(id, actor.user, 'shared');
+    }
+    return toCopy(record);
+  }
+
+  function unshareCart(actor, id) {
+    const record = loadOwned(actor, id);
+
+    if (record.shared !== false) {
+      record.shared = false;
+      record.updatedAt = new Date(now()).toISOString();
+      carts.set(id, record);
+      appendHistory(id, actor.user, 'unshared');
+    }
+    return toCopy(record);
+  }
+
+  // Test-only hook for fixture setup that bypasses owner/status checks,
+  // mirroring quotes/store.js's _setStatus.
   function _setStatus(id, status) {
     const record = carts.get(id);
     if (!record) {
@@ -289,7 +457,7 @@ function createCartStore(options) {
     return toCopy(record);
   }
 
-  // Test-only hook so sharing (a later sub-task) can be exercised ahead of time.
+  // Test-only hook for fixture setup that bypasses owner/status checks.
   function _setShared(id, shared) {
     const record = carts.get(id);
     if (!record) {
@@ -308,6 +476,14 @@ function createCartStore(options) {
     deleteCart,
     getReadableCart,
     getSummary,
+    getHistory,
+    renameCart,
+    replaceLines,
+    archiveCart,
+    restoreCart,
+    duplicateCart,
+    shareCart,
+    unshareCart,
     _setStatus,
     _setShared
   };
@@ -329,6 +505,14 @@ module.exports = {
   deleteCart: defaultStore.deleteCart,
   getReadableCart: defaultStore.getReadableCart,
   getSummary: defaultStore.getSummary,
+  getHistory: defaultStore.getHistory,
+  renameCart: defaultStore.renameCart,
+  replaceLines: defaultStore.replaceLines,
+  archiveCart: defaultStore.archiveCart,
+  restoreCart: defaultStore.restoreCart,
+  duplicateCart: defaultStore.duplicateCart,
+  shareCart: defaultStore.shareCart,
+  unshareCart: defaultStore.unshareCart,
   _setStatus: defaultStore._setStatus,
   _setShared: defaultStore._setShared
 };

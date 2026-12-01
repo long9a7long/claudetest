@@ -40,7 +40,8 @@ test('ids are sequential and never reused after a delete', () => {
   assert.equal(c1.id, 'C-0001');
   assert.equal(c2.id, 'C-0002');
 
-  store.deleteCart(c2.id);
+  store._setStatus(c2.id, 'archived');
+  store.deleteCart({ user: 'alice', role: 'shopper' }, c2.id);
   const c3 = store.createCart('alice', { name: 'Third cart' });
   assert.equal(c3.id, 'C-0003');
   assert.equal(store.getCart('C-0002'), undefined);
@@ -330,10 +331,14 @@ test('getCart returns undefined for an unknown id', () => {
   assert.equal(store.getCart('C-9999'), undefined);
 });
 
-test('deleteCart returns false for an unknown id and true for a known one', () => {
+test('deleteCart removes an archived cart owned by the caller; an unknown id gives 404', () => {
   const store = freshStore();
+  const owner = { user: 'alice', role: 'shopper' };
   const cart = store.createCart('alice', { name: 'To delete' });
-  assert.equal(store.deleteCart('C-9999'), false);
-  assert.equal(store.deleteCart(cart.id), true);
+
+  assertHttpError(() => store.deleteCart(owner, 'C-9999'), 404, 'Cart not found.');
+
+  store._setStatus(cart.id, 'archived');
+  store.deleteCart(owner, cart.id);
   assert.equal(store.getCart(cart.id), undefined);
 });
