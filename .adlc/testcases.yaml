@@ -155,3 +155,11 @@ cases:
     export: "getSummary"
     args: [{"user": "alice", "role": "shopper"}]
     expect: { throws: {"status": 403, "message": "Only a manager can do that."} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
+  - name: "covers: Opening a cart as its owner shows the lines editor and enabled Rename, Duplicate, Archive and Share buttons; ope"
+    kind: "testcase"
+    skill_id: "SKILL_008"
+    epic_key: "CQA-51"
+    module: "public/carts.js"
+    export: "getCartPermissions"
+    args: [{"owner": "alice", "status": "active", "shared": false}, "alice"]
+    expect: { contains: {"canEditLines": true, "canRename": true} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion

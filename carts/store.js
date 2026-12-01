@@ -251,7 +251,7 @@ function createCartStore(options) {
 
     let visible = Array.from(carts.values());
     if (caller.role !== 'manager') {
-      visible = visible.filter((cart) => cart.owner === caller.user);
+      visible = visible.filter((cart) => isReadable(caller, cart));
     }
     if (effectiveStatus !== 'all') {
       visible = visible.filter((cart) => cart.status === effectiveStatus);
