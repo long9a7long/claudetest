@@ -1,6 +1,7 @@
 'use strict';
 
 const Calc = require('../public/calc.js');
+const { ACTIONS, createHistoryLog } = require('./history.js');
 
 const NAME_MIN_LENGTH = 3;
 const NAME_MAX_LENGTH = 40;
@@ -132,7 +133,7 @@ function createCartStore(options) {
   const now = opts.now || defaultClock;
   let carts = new Map();
   let nextSeq = 0;
-  const history = new Map();
+  const historyLog = createHistoryLog();
 
   function generateId() {
     nextSeq += 1;
@@ -169,16 +170,23 @@ function createCartStore(options) {
     return count;
   }
 
-  function appendHistory(id, actor, action) {
-    const entry = Object.freeze({ at: new Date(now()).toISOString(), actor, action });
-    const list = history.get(id) || [];
-    list.push(entry);
-    history.set(id, list);
-    return entry;
+  function appendHistory(id, actor, action, detail) {
+    return historyLog.append(id, { at: new Date(now()).toISOString(), actor, action, detail });
   }
 
-  function getHistory(id) {
-    return (history.get(id) || []).slice();
+  function getHistory(callerOrId, maybeId) {
+    // Legacy single-argument form (id only) bypasses the readability check,
+    // for internal/test callers that already hold a trusted id.
+    if (maybeId === undefined && typeof callerOrId === 'string') {
+      return historyLog.read(callerOrId);
+    }
+    const caller = callerOrId;
+    const id = maybeId;
+    const record = carts.get(id);
+    if (!record || !isReadable(caller, record)) {
+      throw new HttpError(404, 'Cart not found.');
+    }
+    return historyLog.read(id);
   }
 
   function createCart(owner, input) {
@@ -214,7 +222,7 @@ function createCartStore(options) {
     };
 
     carts.set(id, record);
-    appendHistory(id, owner, 'created');
+    appendHistory(id, owner, ACTIONS.CREATED);
     return toCopy(record);
   }
 
@@ -308,10 +316,11 @@ function createCartStore(options) {
       throw new HttpError(409, 'You already have a cart with that name.');
     }
 
+    const previousName = record.name;
     record.name = trimmedName;
     record.updatedAt = new Date(now()).toISOString();
     carts.set(id, record);
-    appendHistory(id, actor.user, 'renamed');
+    appendHistory(id, actor.user, ACTIONS.RENAMED, previousName + ' -> ' + trimmedName);
     return toCopy(record);
   }
 
@@ -330,7 +339,7 @@ function createCartStore(options) {
     record.totalCents = totals.totalCents;
     record.updatedAt = new Date(now()).toISOString();
     carts.set(id, record);
-    appendHistory(id, actor.user, 'lines_replaced');
+    appendHistory(id, actor.user, ACTIONS.LINES_REPLACED);
     return toCopy(record);
   }
 
@@ -346,7 +355,7 @@ function createCartStore(options) {
     record.shared = false;
     record.updatedAt = nowIso;
     carts.set(id, record);
-    appendHistory(id, actor.user, 'archived');
+    appendHistory(id, actor.user, ACTIONS.ARCHIVED);
     return toCopy(record);
   }
 
@@ -366,7 +375,7 @@ function createCartStore(options) {
     record.archivedAt = null;
     record.updatedAt = new Date(now()).toISOString();
     carts.set(id, record);
-    appendHistory(id, actor.user, 'restored');
+    appendHistory(id, actor.user, ACTIONS.RESTORED);
     return toCopy(record);
   }
 
@@ -377,7 +386,7 @@ function createCartStore(options) {
     }
 
     carts.delete(id);
-    history.delete(id);
+    historyLog.remove(id);
   }
 
   function duplicateCart(actor, id) {
@@ -412,7 +421,8 @@ function createCartStore(options) {
     };
 
     carts.set(newId, copyRecord);
-    appendHistory(newId, actor.user, 'created');
+    appendHistory(newId, actor.user, ACTIONS.CREATED);
+    appendHistory(id, actor.user, ACTIONS.DUPLICATED, newId);
     return toCopy(copyRecord);
   }
 
@@ -426,7 +436,7 @@ function createCartStore(options) {
       record.shared = true;
       record.updatedAt = new Date(now()).toISOString();
       carts.set(id, record);
-      appendHistory(id, actor.user, 'shared');
+      appendHistory(id, actor.user, ACTIONS.SHARED);
     }
     return toCopy(record);
   }
@@ -438,7 +448,7 @@ function createCartStore(options) {
       record.shared = false;
       record.updatedAt = new Date(now()).toISOString();
       carts.set(id, record);
-      appendHistory(id, actor.user, 'unshared');
+      appendHistory(id, actor.user, ACTIONS.UNSHARED);
     }
     return toCopy(record);
   }
