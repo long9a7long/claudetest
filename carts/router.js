@@ -73,6 +73,89 @@ function createCartsRouter(options) {
     }
   });
 
+  router.patch('/:id', (req, res) => {
+    try {
+      const body = req.body || {};
+      const cart = store.renameCart(req.caller, req.params.id, body.name);
+      res.status(200).json(cart);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.put('/:id/lines', (req, res) => {
+    try {
+      const body = req.body || {};
+      const cart = store.replaceLines(req.caller, req.params.id, body.lines);
+      res.status(200).json(cart);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.post('/:id/archive', (req, res) => {
+    try {
+      const cart = store.archiveCart(req.caller, req.params.id);
+      res.status(200).json(cart);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.post('/:id/restore', (req, res) => {
+    try {
+      const cart = store.restoreCart(req.caller, req.params.id);
+      res.status(200).json(cart);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.post('/:id/duplicate', (req, res) => {
+    try {
+      const cart = store.duplicateCart(req.caller, req.params.id);
+      res.status(201).json(cart);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.post('/:id/share', (req, res) => {
+    try {
+      const cart = store.shareCart(req.caller, req.params.id);
+      res.status(200).json(cart);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.post('/:id/unshare', (req, res) => {
+    try {
+      const cart = store.unshareCart(req.caller, req.params.id);
+      res.status(200).json(cart);
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.delete('/:id', (req, res) => {
+    try {
+      store.deleteCart(req.caller, req.params.id);
+      res.status(204).end();
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
+  router.get('/:id/history', (req, res) => {
+    try {
+      const history = store.getHistory(req.caller, req.params.id);
+      res.status(200).json({ history });
+    } catch (err) {
+      sendError(res, err);
+    }
+  });
+
   router.use((req, res) => {
     res.status(404).json({ error: 'Not found.' });
   });
