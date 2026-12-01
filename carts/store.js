@@ -206,8 +206,68 @@ function createCartStore(options) {
     return record ? toCopy(record) : undefined;
   }
 
-  function listCarts() {
-    return Array.from(carts.values()).map(toCopy);
+  function byIdAscending(a, b) {
+    return parseInt(a.id.slice(2), 10) - parseInt(b.id.slice(2), 10);
+  }
+
+  function listCarts(caller, status) {
+    if (caller === undefined) {
+      return Array.from(carts.values()).sort(byIdAscending).map(toCopy);
+    }
+
+    const effectiveStatus = status === undefined ? 'active' : status;
+    if (['active', 'archived', 'all'].indexOf(effectiveStatus) === -1) {
+      throw new HttpError(422, 'Invalid status filter.');
+    }
+
+    let visible = Array.from(carts.values());
+    if (caller.role !== 'manager') {
+      visible = visible.filter((cart) => cart.owner === caller.user);
+    }
+    if (effectiveStatus !== 'all') {
+      visible = visible.filter((cart) => cart.status === effectiveStatus);
+    }
+
+    return visible.sort(byIdAscending).map(toCopy);
+  }
+
+  function isReadable(caller, record) {
+    return record.owner === caller.user || caller.role === 'manager' || record.shared === true;
+  }
+
+  function getReadableCart(caller, id) {
+    const record = carts.get(id);
+    if (!record || !isReadable(caller, record)) {
+      throw new HttpError(404, 'Cart not found.');
+    }
+    return toCopy(record);
+  }
+
+  function getSummary(caller) {
+    if (caller.role !== 'manager') {
+      throw new HttpError(403, 'Only a manager can do that.');
+    }
+
+    let totalCarts = 0;
+    let activeCarts = 0;
+    let archivedCarts = 0;
+    let sharedCarts = 0;
+    let totalValueCents = 0;
+
+    for (const record of carts.values()) {
+      totalCarts += 1;
+      if (record.status === 'active') {
+        activeCarts += 1;
+        totalValueCents += record.totalCents;
+      } else if (record.status === 'archived') {
+        archivedCarts += 1;
+      }
+      if (record.shared === true) {
+        sharedCarts += 1;
+      }
+    }
+
+    return { totalCarts, activeCarts, archivedCarts, sharedCarts, totalValueCents };
   }
 
   // Bare removal only; the "archive before delete" rule belongs to the delete-route sub-task.
@@ -229,12 +289,27 @@ function createCartStore(options) {
     return toCopy(record);
   }
 
+  // Test-only hook so sharing (a later sub-task) can be exercised ahead of time.
+  function _setShared(id, shared) {
+    const record = carts.get(id);
+    if (!record) {
+      throw new HttpError(404, 'Cart not found.');
+    }
+    record.shared = shared;
+    record.updatedAt = new Date(now()).toISOString();
+    carts.set(id, record);
+    return toCopy(record);
+  }
+
   return {
     createCart,
     getCart,
     listCarts,
     deleteCart,
-    _setStatus
+    getReadableCart,
+    getSummary,
+    _setStatus,
+    _setShared
   };
 }
 
@@ -252,5 +327,8 @@ module.exports = {
   getCart: defaultStore.getCart,
   listCarts: defaultStore.listCarts,
   deleteCart: defaultStore.deleteCart,
-  _setStatus: defaultStore._setStatus
+  getReadableCart: defaultStore.getReadableCart,
+  getSummary: defaultStore.getSummary,
+  _setStatus: defaultStore._setStatus,
+  _setShared: defaultStore._setShared
 };
