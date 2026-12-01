@@ -94,9 +94,11 @@ test('DOM tab order starts with Price, Quantity, Calculate, Clear, then the quot
   const labels = focusable.map((el) => el.textContent.trim() || el.id);
   assert.deepEqual(labels.slice(0, 4), ['price', 'quantity', 'Calculate', 'Clear']);
   // Save as quote starts disabled (no successful calculation yet), so the next
-  // enabled focusable control is the quotes section's user picker.
-  assert.equal(focusable.length, 5);
+  // enabled focusable control is the quotes section's user picker, followed by
+  // the saved carts section's status filter, name field and create button.
+  assert.equal(focusable.length, 8);
   assert.equal(focusable[4].id, 'quote-user');
+  assert.deepEqual(focusable.slice(5).map((el) => el.id), ['cart-status-filter', 'cart-name', '']);
 });
 
 test('pressing Enter (native form submit) in Price or Quantity triggers calculation', () => {

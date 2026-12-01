@@ -102,7 +102,7 @@ test('index.html has a quotes section reachable from the calculator view with a 
   const sectionIds = Array.from(main.children)
     .filter((el) => el.tagName === 'SECTION')
     .map((el) => el.id);
-  assert.deepEqual(sectionIds, ['card', 'quotes']);
+  assert.deepEqual(sectionIds, ['card', 'quotes', 'saved-carts']);
 });
 
 test('after a successful calculation, Save as quote is enabled and clicking it creates Q-0001 with Draft status and its total', async () => {

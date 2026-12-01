@@ -64,9 +64,37 @@
         <li class="quote-empty">Loading quotes&hellip;</li>
       </ul>
     </section>
+    <section id="saved-carts" class="card" aria-labelledby="saved-carts-heading">
+      <h2 id="saved-carts-heading">Saved carts</h2>
+      <p class="hint">Acting as the user selected above.</p>
+      <div class="field">
+        <label for="cart-status-filter">Status</label>
+        <select id="cart-status-filter">
+          <option value="active">Active</option>
+          <option value="archived">Archived</option>
+          <option value="all">All</option>
+        </select>
+      </div>
+      <form id="cart-create-form" novalidate>
+        <div class="field">
+          <label for="cart-name">Cart name</label>
+          <input id="cart-name" name="name" type="text" autocomplete="off">
+          <p id="cart-name-error" class="field-error" aria-live="off"></p>
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn btn-primary">Create cart</button>
+        </div>
+      </form>
+      <p id="carts-status" class="quotes-feedback" role="status" aria-live="polite"></p>
+      <p id="carts-error" class="quotes-feedback quotes-feedback-error" role="alert"></p>
+      <ul id="cart-list" class="quote-list">
+        <li class="quote-empty">Loading saved carts&hellip;</li>
+      </ul>
+    </section>
   </main>
   <script src="calc.js"></script>
   <script src="app.js"></script>
   <script src="quotes.js"></script>
+  <script src="carts.js"></script>
 </body>
 </html>
