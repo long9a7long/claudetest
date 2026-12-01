@@ -203,6 +203,8 @@ test('changing the filter to archived or all reloads the list with the matching 
 test('switching the picker to manager re-fetches with the manager headers, and switching back to shopper works too', async () => {
   const { document, calls } = makeDom([
     { status: 200, body: { carts: [cartBody({ id: 'C-0005', owner: 'shopper-1' })] } },
+    // Switching to manager also triggers a GET /api/carts/summary for the manager-only summary panel.
+    { status: 200, body: { totalCarts: 2, activeCarts: 2, archivedCarts: 0, sharedCarts: 0, totalValueCents: 0 } },
     { status: 200, body: { carts: [cartBody({ id: 'C-0005', owner: 'shopper-1' }), cartBody({ id: 'C-0006', owner: 'manager-1' })] } },
     { status: 200, body: { carts: [cartBody({ id: 'C-0005', owner: 'shopper-1' })] } },
   ]);

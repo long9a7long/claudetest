@@ -163,3 +163,11 @@ cases:
     export: "getCartPermissions"
     args: [{"owner": "alice", "status": "active", "shared": false}, "alice"]
     expect: { contains: {"canEditLines": true, "canRename": true} }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
+  - name: "covers: The summary total for 123456 cents is displayed as '1,234.56'"
+    kind: "testcase"
+    skill_id: "SKILL_009"
+    epic_key: "CQA-51"
+    module: "public/cart-history-summary.js"
+    export: "formatCents"
+    args: [123456]
+    expect: { equals: "1,234.56" }  # AI-proposed, human-approved — covers a previously-untested acceptance criterion
