@@ -75,6 +75,34 @@ body {
   }
 }
 
+/* Above 480px the lines table reverts from stacked rows to a normal table. */
+@media (min-width: 480px) {
+  .cart-lines-table thead th {
+    position: static;
+    width: auto;
+    height: auto;
+    padding: var(--space-2) var(--space-3);
+    overflow: visible;
+    clip: auto;
+    white-space: normal;
+  }
+
+  .cart-lines-table,
+  .cart-lines-table thead,
+  .cart-lines-table thead tr,
+  .cart-lines-table tbody,
+  .cart-lines-table tfoot,
+  .cart-lines-table tr,
+  .cart-lines-table td {
+    display: revert;
+    width: auto;
+  }
+
+  .cart-lines-table tbody tr {
+    margin-bottom: 0;
+  }
+}
+
 main {
   display: flex;
   flex-direction: column;
@@ -545,6 +573,130 @@ textarea:focus-visible {
   margin: 0;
   font-size: 0.875rem;
   color: var(--color-text);
+}
+
+.btn-destructive {
+  background-color: transparent;
+  color: var(--color-error);
+  border-color: var(--color-error);
+}
+
+.btn-destructive:hover {
+  background-color: var(--color-bg);
+}
+
+.btn-destructive:disabled:hover {
+  background-color: transparent;
+}
+
+.cart-detail {
+  margin-top: var(--space-6);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.cart-detail[hidden] {
+  display: none;
+}
+
+.cart-lines-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.cart-lines-table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+}
+
+/* Mobile-first: the lines table stacks into labelled rows below 480px,
+   instead of scrolling horizontally. */
+.cart-lines-table thead th {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.cart-lines-table,
+.cart-lines-table thead,
+.cart-lines-table thead tr,
+.cart-lines-table tbody,
+.cart-lines-table tfoot,
+.cart-lines-table tr,
+.cart-lines-table td {
+  display: block;
+  width: 100%;
+}
+
+.cart-lines-table tbody tr {
+  margin-bottom: var(--space-3);
+}
+
+.cart-lines-table caption {
+  text-align: left;
+  font-size: 0.875rem;
+  color: var(--color-text-secondary);
+  padding-bottom: var(--space-2);
+}
+
+.cart-lines-table th,
+.cart-lines-table td {
+  padding: var(--space-2) var(--space-3);
+  text-align: left;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.875rem;
+}
+
+.cart-lines-table tfoot td {
+  text-align: right;
+  font-weight: 600;
+  border-bottom: none;
+}
+
+.cart-lines-table input {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-1) var(--space-2);
+  font-family: var(--font-stack);
+  font-size: 0.875rem;
+  color: var(--color-text);
+  background-color: var(--color-input-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+}
+
+.cart-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.cart-actions .btn {
+  width: auto;
+  flex: 1 1 auto;
+}
+
+.cart-confirm-delete {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.cart-confirm-delete .btn {
+  width: auto;
+  flex: 1 1 auto;
 }
 
 @media (prefers-reduced-motion: reduce) {

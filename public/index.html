@@ -65,7 +65,7 @@
       </ul>
     </section>
     <section id="saved-carts" class="card" aria-labelledby="saved-carts-heading">
-      <h2 id="saved-carts-heading">Saved carts</h2>
+      <h2 id="saved-carts-heading" tabindex="-1">Saved carts</h2>
       <p class="hint">Acting as the user selected above.</p>
       <div class="field">
         <label for="cart-status-filter">Status</label>
@@ -90,6 +90,19 @@
       <ul id="cart-list" class="quote-list">
         <li class="quote-empty">Loading saved carts&hellip;</li>
       </ul>
+      <form id="cart-open-form" novalidate>
+        <div class="field">
+          <label for="cart-open-id">Open by id</label>
+          <input id="cart-open-id" name="openId" type="text" autocomplete="off">
+        </div>
+        <div class="actions">
+          <button type="submit" class="btn btn-secondary">Open</button>
+        </div>
+      </form>
+      <section id="cart-detail" class="cart-detail" aria-labelledby="cart-detail-heading" hidden>
+        <h3 id="cart-detail-heading" tabindex="-1">Cart detail</h3>
+        <div id="cart-detail-body"></div>
+      </section>
     </section>
   </main>
   <script src="calc.js"></script>
