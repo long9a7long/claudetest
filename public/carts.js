@@ -67,11 +67,17 @@
     var detailBody = doc.getElementById('cart-detail-body');
 
     var Calc = (typeof window !== 'undefined' && window.Calc) || (typeof global !== 'undefined' && global.Calc);
+    var HistorySummary = (typeof module !== 'undefined' && module.exports) ?
+      require('./cart-history-summary.js') :
+      (typeof window !== 'undefined' && window.CartHistorySummary);
+
+    var summaryMount = doc.getElementById('cart-summary-mount');
 
     var selectedId = null;
     var selectedCart = null;
     var deleteConfirmId = null;
     var pendingFocus = null;
+    var historyOpen = false;
 
     function formatMoney(cents) {
       return Calc ? Calc.formatCents(cents, { grouped: true }) : String(cents);
@@ -258,7 +264,44 @@
       });
     }
 
+    function refreshSummary() {
+      if (!HistorySummary || !summaryMount) {
+        return Promise.resolve();
+      }
+      var actor = currentActor();
+      return HistorySummary.refreshSummary({
+        role: actor.role,
+        fetchFn: fetchFn,
+        headers: authHeaders(),
+        mount: summaryMount
+      });
+    }
+
+    function loadHistoryForSelected() {
+      if (!HistorySummary || !selectedCart) {
+        return Promise.resolve();
+      }
+      var container = doc.getElementById('cart-history-list');
+      var historyErrorEl = doc.getElementById('cart-history-error');
+      if (!container) {
+        return Promise.resolve();
+      }
+      return HistorySummary.loadHistory(selectedCart.id, {
+        fetchFn: fetchFn,
+        headers: authHeaders(),
+        historyContainer: container,
+        errorContainer: historyErrorEl
+      });
+    }
+
+    function toggleHistory() {
+      historyOpen = !historyOpen;
+      pendingFocus = 'history-toggle';
+      renderDetail();
+    }
+
     function loadCarts() {
+      refreshSummary();
       var status = filterSelect ? filterSelect.value : 'active';
       return apiFetch('/api/carts?status=' + encodeURIComponent(status), {})
         .then(function (res) {
@@ -326,6 +369,8 @@
         target = doc.getElementById('cart-action-delete');
       } else if (focus === 'list-heading') {
         target = doc.getElementById('saved-carts-heading');
+      } else if (focus === 'history-toggle') {
+        target = doc.getElementById('cart-history-toggle');
       }
       if (target) {
         target.focus();
@@ -646,6 +691,7 @@
             deleteConfirmId = null;
             selectedCart = null;
             selectedId = null;
+            historyOpen = false;
             setStatus('Cart deleted.');
             pendingFocus = 'list-heading';
             renderDetail();
@@ -753,6 +799,52 @@
       return wrap;
     }
 
+    function buildHistorySection(cart, canView) {
+      if (!canView || !HistorySummary) {
+        return doc.createDocumentFragment();
+      }
+
+      var wrap = doc.createElement('div');
+      wrap.className = 'cart-history-wrap';
+
+      var toggleBtn = doc.createElement('button');
+      toggleBtn.type = 'button';
+      toggleBtn.className = 'btn btn-secondary';
+      toggleBtn.id = 'cart-history-toggle';
+      toggleBtn.textContent = historyOpen ? 'Hide history' : 'History';
+      toggleBtn.setAttribute('aria-expanded', historyOpen ? 'true' : 'false');
+      toggleBtn.setAttribute('aria-controls', 'cart-history-panel');
+      toggleBtn.setAttribute('aria-label', (historyOpen ? 'Hide history for cart ' : 'Show history for cart ') + cart.id);
+      toggleBtn.addEventListener('click', toggleHistory);
+      wrap.appendChild(toggleBtn);
+
+      if (historyOpen) {
+        var panel = doc.createElement('section');
+        panel.id = 'cart-history-panel';
+        panel.className = 'cart-history-panel';
+        panel.setAttribute('aria-labelledby', 'cart-history-heading');
+
+        var heading = doc.createElement('h4');
+        heading.id = 'cart-history-heading';
+        heading.textContent = 'History';
+        panel.appendChild(heading);
+
+        var historyError = doc.createElement('p');
+        historyError.id = 'cart-history-error';
+        historyError.className = 'quotes-feedback quotes-feedback-error';
+        historyError.setAttribute('role', 'alert');
+        panel.appendChild(historyError);
+
+        var listContainer = doc.createElement('div');
+        listContainer.id = 'cart-history-list';
+        panel.appendChild(listContainer);
+
+        wrap.appendChild(panel);
+      }
+
+      return wrap;
+    }
+
     function renderDetail() {
       if (!detailSection || !detailBody) {
         return;
@@ -792,6 +884,7 @@
 
       var actor = currentActor();
       var perms = getCartPermissions(selectedCart, actor.user);
+      var canViewHistory = perms.isOwner || actor.role === 'manager';
 
       if (perms.isOwner) {
         detailBody.appendChild(buildLinesEditor(selectedCart));
@@ -806,11 +899,18 @@
         detailBody.appendChild(readOnlyNote);
       }
 
+      detailBody.appendChild(buildHistorySection(selectedCart, canViewHistory));
+
       applyPendingFocus();
+
+      if (historyOpen && canViewHistory) {
+        loadHistoryForSelected();
+      }
     }
 
     function selectCart(id) {
       deleteConfirmId = null;
+      historyOpen = false;
       selectedId = id;
       setError('');
 
@@ -889,6 +989,7 @@
         selectedId = null;
         selectedCart = null;
         deleteConfirmId = null;
+        historyOpen = false;
         renderDetail();
         loadCarts();
       });
