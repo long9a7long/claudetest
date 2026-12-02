@@ -4,7 +4,7 @@ title: "Quote approval workflow"
 epic_key: "CQA-38"
 origin: "request"
 kind: "spec"
-status: "approved"
+status: "shipped"
 ---
 
 # Quote approval workflow
