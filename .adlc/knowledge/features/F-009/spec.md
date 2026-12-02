@@ -4,7 +4,7 @@ title: "Saved Carts"
 epic_key: "CQA-51"
 origin: "request"
 kind: "spec"
-status: "approved"
+status: "shipped"
 ---
 
 # Saved Carts
